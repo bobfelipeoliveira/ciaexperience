@@ -8,13 +8,19 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../supabase';
 import { appConfig } from '../config';
 
-export type Role = 'admin' | 'coordenacao' | 'tecnica';
+/** Papéis: 'admin' (global) e papéis por módulo (catálogo module_roles no banco). */
+export type Role = 'admin' | 'coordenacao' | 'tecnica' | (string & {});
 export interface Profile {
   id: string; full_name: string; email: string | null; phone: string | null; sector_id: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'blocked'; status_reason: string | null; email_confirmed_at: string | null;
 }
 export interface ModuleRow { key: string; name: string; active: boolean; sort_order: number }
-export interface Access { profile: Profile | null; sector: string | null; roles: { role: Role; module_key: string | null }[]; modules: ModuleRow[] }
+export interface Access {
+  profile: Profile | null; sector: string | null; roles: { role: Role; module_key: string | null }[]; modules: ModuleRow[];
+  /** Capacidades efetivas por módulo (migração 006). Ausente em bancos antigos. */
+  caps?: Record<string, string[]>;
+  environment?: 'DEMONSTRACAO' | 'PRODUCAO';
+}
 
 interface AuthState {
   ready: boolean;
@@ -27,6 +33,9 @@ interface AuthState {
   signOut: () => Promise<void>;
   isAdmin: boolean;
   hasRole: (module: string, roles: Role[]) => boolean;
+  /** Capacidade concedida pelo banco. NÃO há atalho para o admin técnico. */
+  hasCap: (module: string, cap: string) => boolean;
+  environment: 'DEMONSTRACAO' | 'PRODUCAO';
   primaryRoleLabel: string;
 }
 
@@ -110,12 +119,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const activeModules = new Set((access?.modules ?? []).filter((m) => m.active).map((m) => m.key));
     const hasRole = (module: string, rs: Role[]) =>
       isAdmin || (approved && activeModules.has(module) && roles.some((r) => r.module_key === module && rs.includes(r.role)));
-    const primaryRoleLabel = isAdmin ? 'Administrador(a) master'
+    const caps = access?.caps ?? {};
+    const hasCap = (module: string, cap: string) => approved && activeModules.has(module) && (caps[module] ?? []).includes(cap);
+    const environment = access?.environment === 'PRODUCAO' ? 'PRODUCAO' as const : 'DEMONSTRACAO' as const;
+    const careLabel: Record<string, string> = {
+      coord_medica: 'Coordenação médica', coord_assistencial: 'Coordenação assistencial', membro_comissao: 'Membro da comissão',
+      prof_assistencial: 'Profissional assistencial', prof_administrativo: 'Profissional administrativo', visualizador: 'Visualizador autorizado',
+    };
+    const careRole = roles.find((r) => r.module_key === 'palliative_care' && careLabel[r.role]);
+    const primaryRoleLabel = isAdmin ? 'Administrador(a) técnico(a)'
+      : careRole ? careLabel[careRole.role]
       : roles.some((r) => r.role === 'coordenacao') ? 'Coordenação'
       : roles.some((r) => r.role === 'tecnica') ? 'Técnica de enfermagem' : 'Sem perfil';
     return {
       ready, session, access, accessError, recoveryMode, clearRecovery: () => setRecoveryMode(false),
-      refreshAccess: () => loadAccess(session), signOut, isAdmin, hasRole, primaryRoleLabel,
+      refreshAccess: () => loadAccess(session), signOut, isAdmin, hasRole, hasCap, environment, primaryRoleLabel,
     };
   }, [ready, session, access, accessError, recoveryMode, loadAccess, signOut]);
 

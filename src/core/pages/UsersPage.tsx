@@ -9,7 +9,8 @@ import { useAuth, type Role } from '../auth/AuthProvider';
 
 interface UserRow { id: string; full_name: string; email: string | null; phone: string | null; sector: string | null; status: string; status_reason: string | null; email_confirmed_at: string | null; created_at: string; approved_at: string | null; roles: { role: Role; module_key: string | null }[] }
 const STATUS_LABEL: Record<string, [string, string]> = { pending: ['Aguardando aprovação', 'b-warn'], approved: ['Ativo', 'b-ok'], rejected: ['Recusado', 'b-neutral'], blocked: ['Bloqueado', 'b-crit'] };
-const ROLE_LABEL: Record<Role, string> = { admin: 'Administrador master', coordenacao: 'Coordenação', tecnica: 'Técnica' };
+const ROLE_LABEL: Record<string, string> = { admin: 'Administrador técnico', coordenacao: 'Coordenação', tecnica: 'Técnica' };
+interface CatalogRole { module_key: string; role: string; label: string; description: string | null; sort_order: number }
 
 export default function UsersPage() {
   const toast = useToast();
@@ -21,6 +22,16 @@ export default function UsersPage() {
   const [action, setAction] = useState<{ u: UserRow; status: string } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogRole[]>([]);
+  useEffect(() => {
+    // Catálogo de perfis por módulo (migração 006). Sem ele, mantém os perfis originais.
+    void supabase.from('module_roles').select('*').order('sort_order').then(({ data, error }) => {
+      setCatalog(error || !data?.length ? modules.flatMap((m) => [
+        { module_key: m.key, role: 'coordenacao', label: 'Coordenação', description: null, sort_order: 10 },
+        { module_key: m.key, role: 'tecnica', label: 'Técnica', description: null, sort_order: 20 }]) : (data as CatalogRole[]));
+    });
+  }, [access]); // eslint-disable-line react-hooks/exhaustive-deps
+  const roleLabel = (role: string, mk: string | null) => catalog.find((c) => c.role === role && c.module_key === mk)?.label ?? ROLE_LABEL[role] ?? role;
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('admin_list_users');
@@ -34,8 +45,9 @@ export default function UsersPage() {
       const { error } = await supabase.rpc('admin_set_user_status', { p_user: u.id, p_status: status, p_reason: why || null });
       if (error) throw error;
       // ao aprovar sem papel, concede "Técnica" no módulo principal (pode ser alterado em seguida)
-      if (status === 'approved' && u.roles.length === 0 && modules[0]) {
-        const r = await supabase.rpc('admin_set_user_role', { p_user: u.id, p_role: 'tecnica', p_module: modules[0].key, p_grant: true });
+      const lab = modules.find((m) => m.key === 'urine_collection');
+      if (status === 'approved' && u.roles.length === 0 && lab) {
+        const r = await supabase.rpc('admin_set_user_role', { p_user: u.id, p_role: 'tecnica', p_module: lab.key, p_grant: true });
         if (r.error) throw r.error;
       }
       toast('success', 'Usuário atualizado.');
@@ -74,7 +86,7 @@ export default function UsersPage() {
                   <div className="muted small">{u.email} · {u.phone ? formatPhone(u.phone) : 'sem telefone'} · {u.sector ?? 'sem setor'}</div>
                   <div className="muted small">Cadastro: {fmtDateTime(u.created_at)} · E-mail {u.email_confirmed_at ? 'confirmado' : <b>NÃO confirmado</b>}{u.status_reason ? ` · Motivo: ${u.status_reason}` : ''}</div>
                 </div>
-                <div className="row"><Badge tone={stTone}>{stLabel}</Badge>{u.roles.map((r, i) => <Badge key={i} tone="b-wine">{ROLE_LABEL[r.role]}{r.module_key ? ` · ${modules.find((m) => m.key === r.module_key)?.name ?? r.module_key}` : ''}</Badge>)}</div>
+                <div className="row"><Badge tone={stTone}>{stLabel}</Badge>{u.roles.map((r, i) => <Badge key={i} tone="b-wine">{roleLabel(r.role, r.module_key)}{r.module_key ? ` · ${modules.find((m) => m.key === r.module_key)?.name ?? r.module_key}` : ''}</Badge>)}</div>
               </div>
               <div className="row">
                 {u.status !== 'approved' && <button className="btn btn-primary btn-sm" disabled={!u.email_confirmed_at || busy} title={!u.email_confirmed_at ? 'Aguardando confirmação do e-mail' : ''} onClick={() => void setStatus(u, 'approved')}><Icon name="check" size={16} /> Aprovar</button>}
@@ -82,17 +94,21 @@ export default function UsersPage() {
                 {u.status === 'approved' && !isSelf && <button className="btn btn-secondary btn-sm" onClick={() => setAction({ u, status: 'blocked' })}><Icon name="lock" size={16} /> Bloquear</button>}
               </div>
               {u.status === 'approved' && (
-                <div className="row small" style={{ borderTop: '1px solid var(--line-200)', paddingTop: 10 }}>
-                  <b>Perfis:</b>
-                  {modules.map((m) => (['tecnica', 'coordenacao'] as Role[]).map((role) => (
-                    <label key={m.key + role} className="row" style={{ gap: 6 }}>
-                      <input type="checkbox" checked={has(role, m.key)} onChange={(e) => void toggleRole(u, role, m.key, e.target.checked)} style={{ width: 20, height: 20 }} />
-                      {ROLE_LABEL[role]} · {m.name}
-                    </label>
-                  )))}
+                <div className="stack-sm small" style={{ borderTop: '1px solid var(--line-200)', paddingTop: 10 }}>
+                  {modules.filter((m) => catalog.some((c) => c.module_key === m.key)).map((m) => (
+                    <div key={m.key} className="row">
+                      <b style={{ minWidth: 150 }}>{m.name}:</b>
+                      {catalog.filter((c) => c.module_key === m.key).map((c) => (
+                        <label key={c.role} className="row" style={{ gap: 6 }} title={c.description ?? undefined}>
+                          <input type="checkbox" checked={has(c.role, m.key)} onChange={(e) => void toggleRole(u, c.role, m.key, e.target.checked)} style={{ width: 20, height: 20 }} />
+                          {c.label}
+                        </label>
+                      ))}
+                    </div>
+                  ))}
                   <label className="row" style={{ gap: 6 }}>
                     <input type="checkbox" checked={has('admin', null)} disabled={isSelf} onChange={(e) => void toggleRole(u, 'admin', null, e.target.checked)} style={{ width: 20, height: 20 }} />
-                    Administrador master
+                    Administrador técnico <span className="muted">(usuários e configurações — não dá acesso a informações clínicas)</span>
                   </label>
                 </div>
               )}
@@ -100,7 +116,7 @@ export default function UsersPage() {
           );
         })}
       </div>
-      <AlertBox kind="info">Novos cadastros recebem automaticamente o perfil <b>Técnica</b> ao serem aprovados. Ajuste os perfis logo depois, se necessário.</AlertBox>
+      <AlertBox kind="info">Novos cadastros recebem automaticamente o perfil <b>Técnica</b> do primeiro módulo ao serem aprovados. Ajuste os perfis logo depois. Perfis do CIA CARE (cuidados paliativos) devem ser concedidos apenas com autorização da coordenação do Programa.</AlertBox>
       {action && (
         <ConfirmDialog danger title={action.status === 'blocked' ? 'Bloquear acesso?' : 'Recusar cadastro?'} confirmLabel={action.status === 'blocked' ? 'Bloquear' : 'Recusar'} busy={busy}
           message={<><b>{action.u.full_name}</b> perderá o acesso imediatamente.</>} onCancel={() => setAction(null)} onConfirm={() => void setStatus(action.u, action.status, reason)}>

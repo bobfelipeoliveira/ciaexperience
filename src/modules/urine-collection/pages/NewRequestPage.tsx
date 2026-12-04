@@ -335,7 +335,7 @@ export default function NewRequestPage() {
           </section>
           {touched && Object.keys(errors).length > 0 && <AlertBox kind="critical" title="Há campos para corrigir">{Object.values(errors).join(' ')}</AlertBox>}
           <div className="row" style={{ justifyContent: 'flex-end', position: 'sticky', bottom: 12, zIndex: 5 }}>
-            <Link className="btn btn-ghost" to="/">Cancelar</Link>
+            <Link className="btn btn-ghost" to="/lab">Cancelar</Link>
             <button className="btn btn-primary btn-lg" disabled={saving} onClick={() => void save()}>
               <Icon name="check" /> {saving ? 'Salvando…' : 'Salvar solicitação'}
             </button>

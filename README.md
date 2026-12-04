@@ -13,6 +13,21 @@ importação da planilha atual e exportação para Excel.
 
 ---
 
+## Expansão: plataforma institucional (branch `feature/cuidados-paliativos`)
+
+A plataforma passa a ter uma **Central de serviços** (página inicial) e novos módulos:
+**CIA LAB** (coletas, já existente), **CIA CARE** (Programa de Cuidados Paliativos), e, em preparação,
+**CIA CONNECT**, **CIA ROUTES**, **CIA ACADEMY** e **CIA INTELLIGENCE**.
+
+- Diagnóstico, arquitetura e estratégia: [`docs/EXPANSAO_PLATAFORMA.md`](docs/EXPANSAO_PLATAFORMA.md)
+- Checklist com estados: [`docs/CHECKLIST_EXPANSAO.md`](docs/CHECKLIST_EXPANSAO.md)
+- Passo a passo de implantação (Windows, pelo navegador): [`MANUAL_DE_IMPLANTACAO.md`](MANUAL_DE_IMPLANTACAO.md)
+- Migração: `supabase/migrations/006_plataforma_permissoes_e_cia_care.sql`
+- Testes de segurança do CIA CARE: `supabase/tests/30_testes_cia_care.sql`
+- Dados fictícios de demonstração: `supabase/demo/`
+
+> O administrador técnico **não** tem acesso automático a informações clínicas. Os perfis do CIA CARE são concedidos na tela **Usuários**.
+
 ## Sumário
 
 0. [O que você vai precisar](#0-o-que-você-vai-precisar)

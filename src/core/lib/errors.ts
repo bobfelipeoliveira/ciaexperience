@@ -15,6 +15,8 @@ export function friendlyError(err: unknown): string {
   if (m.includes('ucr_done_requires_date')) return 'Para marcar como REALIZADA, informe a data da coleta.';
   if (m.includes('ucr_cancel_requires_reason')) return 'Informe o motivo do cancelamento / não realização.';
   if (m.includes('ucr_time_requires_period')) return 'Para informar horário, escolha o período "Horário definido".';
+  if (m.includes('cc_consent_ok')) return 'Para marcar como AUTORIZADO, informe a origem do consentimento (ex.: termo assinado em visita).';
+  if (m.includes('care_episodes_one_open')) return 'Este paciente já tem um acompanhamento em aberto no Programa.';
   if (m.includes('cep')) return 'CEP inválido. Use o formato 00000-000 ou deixe em branco.';
   if (m.includes('check constraint')) return 'Algum campo tem valor inválido. Revise os dados e tente novamente.';
   if (m.includes('mime') || m.includes('invalid_mime_type')) return 'Tipo de arquivo não permitido. Envie PDF, JPG, PNG ou WEBP.';

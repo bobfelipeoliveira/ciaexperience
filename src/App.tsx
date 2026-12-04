@@ -11,6 +11,8 @@ import type { PlatformModule } from './core/modules';
 
 const UsersPage = lazy(() => import('./core/pages/UsersPage'));
 const SettingsPage = lazy(() => import('./core/pages/SettingsPage'));
+const HubPage = lazy(() => import('./core/pages/HubPage'));
+const SearchPage = lazy(() => import('./core/pages/SearchPage'));
 
 function Forbidden() {
   return <EmptyState icon="lock" title="Acesso restrito">Esta área não está disponível para o seu perfil.</EmptyState>;
@@ -21,7 +23,7 @@ function ModuleProviders({ modules, children }: { modules: PlatformModule[]; chi
 }
 
 function AuthedApp() {
-  const { ready, session, access, accessError, recoveryMode, isAdmin, hasRole, refreshAccess } = useAuth();
+  const { ready, session, access, accessError, recoveryMode, isAdmin, hasRole, hasCap, refreshAccess } = useAuth();
   if (!ready) return <PageLoading />;
   if (recoveryMode) return <ResetPasswordPage />;
   if (!session) {
@@ -35,7 +37,8 @@ function AuthedApp() {
   }
   if (accessError) return <div className="content"><ErrorBox error="Não foi possível carregar seu perfil. Verifique se os scripts SQL foram executados no Supabase." onRetry={refreshAccess} /></div>;
   if (!access) return <PageLoading />;
-  const modules = MODULES.filter((m) => (access.modules ?? []).some((x) => x.key === m.key && x.active) && (isAdmin || hasRole(m.key, ['tecnica', 'coordenacao'])));
+  const modules = MODULES.filter((m) => (access.modules ?? []).some((x) => x.key === m.key && x.active)
+    && (m.visibleFor ? m.visibleFor({ isAdmin, hasRole, hasCap }) : (isAdmin || hasRole(m.key, ['tecnica', 'coordenacao']))));
   if (access.profile?.status !== 'approved' || (!isAdmin && modules.length === 0)) return <PendingAccessPage />;
 
   return (
@@ -45,10 +48,12 @@ function AuthedApp() {
           <Suspense fallback={<PageLoading />}>
             <Routes>
               {modules.flatMap((m) => m.routes.map((r) => {
-                const allowed = r.adminOnly ? isAdmin : !r.roles || hasRole(m.key, r.roles);
+                const allowed = r.adminOnly ? isAdmin : r.cap ? hasCap(m.key, r.cap) : !r.roles || hasRole(m.key, r.roles);
                 const El = r.element;
                 return <Route key={m.key + r.path} path={r.path} element={allowed ? <El /> : <Forbidden />} />;
               }))}
+              <Route path="/" element={<HubPage modules={modules} />} />
+              <Route path="/busca" element={<SearchPage />} />
               <Route path="/usuarios" element={isAdmin ? <UsersPage /> : <Forbidden />} />
               <Route path="/configuracoes" element={<SettingsPage />} />
               <Route path="/redefinir-senha" element={<ResetPasswordPage />} />

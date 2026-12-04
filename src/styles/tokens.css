@@ -54,7 +54,7 @@
   --focus-ring: 0 0 0 3px rgba(224, 69, 123, 0.35);
 
   --gradient-brand: linear-gradient(135deg, var(--solar-wine-800) 0%, var(--solar-wine-700) 45%, var(--solar-purple-700) 100%);
-  --gradient-soft: linear-gradient(180deg, #fff 0%, var(--solar-pink-50) 100%);
+  --gradient-soft: linear-gradient(180deg, var(--surface-0) 0%, var(--solar-pink-50) 100%);
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -69,4 +69,30 @@
   --sidebar-w: 264px;
   --header-h: 68px;
   --tap: 48px; /* altura mínima de toque (campos e botões grandes) */
+}
+
+/* Modo escuro (alternado pelo botão da barra superior; preferência guardada só neste navegador) */
+:root[data-theme="dark"] {
+  --ink-900: #f3e9ee;
+  --ink-700: #d9c8d0;
+  --ink-500: #ab98a2;
+  --line-300: #4a3540;
+  --line-200: #3a2932;
+  --surface-0: #221820;
+  --surface-50: #1b1319;
+  --surface-100: #2a1e26;
+  --solar-pink-50: #160f14;
+  --solar-pink-100: #3d2030;
+  --solar-wine-100: #3f1a29;
+  --solar-wine-800: #f39bbd;
+  --solar-wine-700: #e0457b;
+  --solar-purple-100: #2f2440;
+  --ok-100: #143325; --ok-700: #7ad3a5;
+  --warn-100: #3b2c0c; --warn-700: #f1c26a;
+  --crit-100: #431820; --crit-700: #ff8a98;
+  --info-100: #2f2440; --info-700: #c6aef0;
+  --color-primary: #b5305c;
+  --color-primary-hover: #94284a;
+  --gradient-brand: linear-gradient(135deg, #3f0d20 0%, #5e1530 45%, #4a2a73 100%);
+  color-scheme: dark;
 }

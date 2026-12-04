@@ -13,18 +13,25 @@ const AlertsPage = lazy(() => import('./pages/AlertsPage'));
 const IndicatorsPage = lazy(() => import('./pages/IndicatorsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const ImportPage = lazy(() => import('./pages/ImportPage'));
+const UrineHubAttention = lazy(() => import('./components/HubAttention'));
 
 export const urineCollectionModule: PlatformModule = {
   key: 'urine_collection',
   name: 'Coletas de Urina',
-  headerLabel: 'MÓDULO: COLETAS DE URINA',
+  headerLabel: 'CIA LAB · COLETAS DE URINA',
+  brand: 'CIA LAB',
+  tagline: 'Coletas de urina: solicitações, agenda, rotas, alertas e indicadores.',
+  icon: 'droplet',
+  home: '/lab',
+  paths: ['/lab', '/coletas', '/agenda', '/rotas', '/mapa', '/alertas', '/indicadores', '/relatorios', '/importacao'],
   Provider: UrineDataProvider,
+  HubAttention: UrineHubAttention,
   useBadges: () => {
     const { alerts } = useUrineData();
     return { alerts: alerts.filter((a) => a.severity !== 'info').length };
   },
   menu: [
-    { to: '/', label: 'Visão geral', icon: 'home', end: true },
+    { to: '/lab', label: 'Visão geral', icon: 'home', end: true },
     { to: '/coletas/nova', label: 'Nova coleta', icon: 'plus' },
     { to: '/coletas', label: 'Solicitações', icon: 'list', end: true },
     { to: '/agenda', label: 'Agenda', icon: 'calendar' },
@@ -35,7 +42,7 @@ export const urineCollectionModule: PlatformModule = {
     { to: '/relatorios', label: 'Relatórios', icon: 'file', roles: ['coordenacao'] },
   ],
   routes: [
-    { path: '/', element: OverviewPage },
+    { path: '/lab', element: OverviewPage },
     { path: '/coletas/nova', element: NewRequestPage },
     { path: '/coletas', element: RequestsListPage },
     { path: '/coletas/:id', element: RequestDetailPage },
