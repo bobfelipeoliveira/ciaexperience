@@ -337,6 +337,11 @@ Quem valida precisa do perfil **Coordenação** no módulo (Usuários → marcar
 Configure a **base de saída**, o máximo por rota e os horários em **Configurações → Regras da operação**.
 As estimativas usam distância em linha reta × 1,4 e velocidade média; não consideram trânsito.
 
+## 16c. CIA SYNC, Bloco Inteligente e acesso da Helda
+
+Passo a passo completo (18 etapas, para leigos): **[docs/MANUAL_CIA_SYNC.md](docs/MANUAL_CIA_SYNC.md)**.
+Dicionário de dados da planilha da Comissão: [docs/DICIONARIO_DE_DADOS_CIA_CARE.md](docs/DICIONARIO_DE_DADOS_CIA_CARE.md) (aguarda cópia anonimizada).
+
 ## 16. Importar a planilha atual
 
 1. Entre como administrador → menu **Importar planilha**.

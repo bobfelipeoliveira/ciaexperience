@@ -6,6 +6,8 @@ const PatientsPage = lazy(() => import('./pages/PatientsPage'));
 const NewPatientPage = lazy(() => import('./pages/NewPatientPage'));
 const PatientRecordPage = lazy(() => import('./pages/PatientRecordPage'));
 const TasksPage = lazy(() => import('./pages/TasksPage'));
+const SmartCarePage = lazy(() => import('./pages/SmartCarePage'));
+const SyncPage = lazy(() => import('./pages/SyncPage'));
 const CareHubAttention = lazy(() => import('./components/HubAttention'));
 
 /**
@@ -28,6 +30,8 @@ export const palliativeCareModule: PlatformModule = {
     { to: '/care', label: 'Painel do Programa', icon: 'activity', end: true, cap: 'care.view' },
     { to: '/care/pacientes', label: 'Pacientes', icon: 'users', cap: 'care.view' },
     { to: '/care/pendencias', label: 'Pendências', icon: 'check', cap: 'care.view' },
+    { to: '/care/bloco', label: 'Bloco Inteligente', icon: 'sparkles', cap: 'care.create' },
+    { to: '/care/sync', label: 'CIA SYNC · Planilha', icon: 'refresh', cap: 'care.import' },
   ],
   routes: [
     { path: '/care', element: CareDashboardPage, cap: 'care.view' },
@@ -35,5 +39,7 @@ export const palliativeCareModule: PlatformModule = {
     { path: '/care/pacientes/novo', element: NewPatientPage, cap: 'care.create' },
     { path: '/care/pacientes/:id', element: PatientRecordPage, cap: 'care.view' },
     { path: '/care/pendencias', element: TasksPage, cap: 'care.view' },
+    { path: '/care/bloco', element: SmartCarePage, cap: 'care.create' },
+    { path: '/care/sync', element: SyncPage, cap: 'care.import' },
   ],
 };

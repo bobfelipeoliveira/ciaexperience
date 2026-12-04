@@ -15,12 +15,18 @@ Estados: **Não iniciado** · **Em desenvolvimento** · **Aguardando configuraç
 | 3 | Cadastro central de pacientes + duplicidade | Em teste | SQL 30 + tela |
 | 3 | Ficha 360°: Resumo, Linha do tempo, Plano, Equipe, Família, Pendências | Em teste | Telas com dados simulados |
 | 3 | Ficha 360°: Avaliações (PPS/ESAS-r) | Bloqueado | Aguarda validação da Comissão (não inventar protocolos) |
-| 3 | Documentos (tela de envio) | Não iniciado | Bucket privado e políticas já criados |
+| 3 | Documentos (envio, versões, link temporário, extração de texto) | Em teste | Aba Documentos com dados simulados; PDF/Word/Excel/imagem |
 | 3 | Operadora (solicitações, negativas, recursos) | Não iniciado | |
 | 4 | Central de pendências (lista, kanban, minhas, vencidas, comissão, menções) | Em teste | SQL 30 (notificação e menção) + tela |
 | 4 | Pendências em visão de calendário | Não iniciado | |
-| 5 | Bloco de notas inteligente do cuidado | Não iniciado | |
-| 6 | Importador flexível (Excel/CSV/colar) | Bloqueado | Aguarda a planilha oficial (Helda) |
+| 5 | CIA SMART CARE: Bloco Inteligente (regras, sem IA paga) | Em teste | `tests/smartCare.test.ts` 7/7 + tela com texto fictício |
+| 5 | Validação de registros clínicos por profissional habilitado | Em teste | SQL 40 + tela (botão só para quem tem care.validate_clinical) |
+| 6 | Importador flexível (Excel/CSV/colar) com prévia | Em teste | CIA SYNC → Importar arquivo; SQL 40 |
+| 6 | Análise da planilha da Comissão + dicionário de dados | Bloqueado | Aguarda cópia ANONIMIZADA (.xlsx); a original não foi aberta |
+| 6 | CIA SYNC: motor 3 vias, conflitos, duplicidade, idempotência, trava, reversão | Em teste | SQL 40: 31/31 OK (local) |
+| 6 | CIA SYNC: Edge Function + Supabase Cron 00/06/12/18h | Aguardando configuração | Etapas 4–12 do `docs/MANUAL_CIA_SYNC.md`; não testado contra o Google real |
+| 6 | Migração 007 aplicada no Supabase | Aguardando configuração | Depende da sua autorização |
+| 6 | Perfil "Referência do Programa" (Helda) | Em teste | SQL 40; login real aguarda o e-mail institucional |
 | 6 | Reversão segura de lote | Em teste | SQL 30 |
 | 7 | 160 pacientes fictícios | Em teste | `supabase/demo/seed_demo_160_pacientes_ficticios.sql` testado localmente |
 | 8 | CIA CONNECT: Edge Functions, webhook, fila | Não iniciado | |

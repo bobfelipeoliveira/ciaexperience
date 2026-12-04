@@ -5,7 +5,8 @@ import { friendlyError } from '../../../core/lib/errors';
 import { fmtDate, fmtDateTime, todayISO } from '../../../core/lib/dates';
 import { formatPhone } from '../../../core/lib/text';
 import { useAuth } from '../../../core/auth/AuthProvider';
-import { addEvent, addTeamMember, closeEpisode, loadPatient, loadStaff, saveContact, saveTask, setTeamMemberActive, updateEpisode, type CareContact } from '../services/care';
+import PatientDocuments from '../components/PatientDocuments';
+import { addEvent, addTeamMember, loadValidations, validateEvent, closeEpisode, loadPatient, loadStaff, saveContact, saveTask, setTeamMemberActive, updateEpisode, type CareContact } from '../services/care';
 import { CLINICAL_BY_DEFAULT, CLOSURE_REASONS, CONSENT, EPISODE_STATUS, EVENT_CATEGORY, TASK_CATEGORY, TASK_STATUS, TEAM_ROLES, ageFrom, OPEN_TASK } from '../domain/labels';
 import { TaskEditor } from './TasksPage';
 
@@ -57,7 +58,7 @@ export default function PatientRecordPage() {
           com a versão, a fonte e a forma de registro aprovadas. Até lá, registre avaliações como texto na Linha do tempo (categoria “Avaliação”).
         </AlertBox>
       )}
-      {tab === 'documentos' && <AlertBox kind="info" title="Documentos — próxima etapa">O armazenamento privado e versionado já está criado no banco (bucket care-documents, links temporários). A tela de envio entra na próxima etapa.</AlertBox>}
+      {tab === 'documentos' && <PatientDocuments patientId={p.id} canAttach={cap('care.attach')} canClinical={cap('care.view_clinical')} />}
       {tab === 'operadora' && <AlertBox kind="info" title="Operadora — próxima etapa">Solicitações, negativas e recursos serão controlados aqui. Por enquanto, use pendências com a categoria “Operadora”.</AlertBox>}
       {tab === 'comunicacao' && <AlertBox kind="info" title="Comunicação (CIA CONNECT) — em configuração">O envio de mensagens pela API oficial do WhatsApp ainda não está ativo. Nenhuma mensagem é enviada a partir desta tela. Somente contatos com comunicação AUTORIZADA poderão receber mensagens.</AlertBox>}
     </div>
@@ -126,6 +127,9 @@ function Timeline({ d, cap, run }: { d: Data; cap: Cap; run: Run }) {
   const [f, setF] = useState({ category: 'ANOTACAO', title: '', description: '', occurred_at: '', clinical: false, corrects_id: '' });
   const [cat, setCat] = useState<string | null>(null);
   const list = cat ? d.events.filter((e) => e.category === cat) : d.events;
+  const [vals, setVals] = useState<Awaited<ReturnType<typeof loadValidations>>>(new Map());
+  const [vkey, setVkey] = useState(0);
+  useEffect(() => { void loadValidations(d.events.filter((e) => e.clinical).map((e) => e.id)).then(setVals).catch(() => {}); }, [d.events, vkey]);
   const save = () => run(() => addEvent({
     patient_id: d.patient!.id, category: f.corrects_id ? 'CORRECAO' : f.category, title: f.title.trim(), description: f.description.trim() || null,
     occurred_at: f.occurred_at ? new Date(f.occurred_at).toISOString() : undefined, clinical: f.clinical, corrects_id: f.corrects_id || null,
@@ -145,7 +149,10 @@ function Timeline({ d, cap, run }: { d: Data; cap: Cap; run: Run }) {
           {list.map((e) => (
             <li key={e.id} className={e.clinical ? 'ev-clinical' : undefined}>
               <div className="row-between"><b>{e.title}</b><span className="muted small">{fmtDateTime(e.occurred_at)}</span></div>
-              <div className="row"><Badge tone="b-neutral" dot={false}>{EVENT_CATEGORY[e.category]}</Badge>{e.clinical && <Badge tone="b-info" dot={false}>Registro clínico</Badge>}{e.corrects_id && <Badge tone="b-warn" dot={false}>Corrige registro anterior</Badge>}<span className="muted small">por {e.author_name ?? 'Sistema'}</span></div>
+              <div className="row"><Badge tone="b-neutral" dot={false}>{EVENT_CATEGORY[e.category]}</Badge>{e.clinical && <Badge tone="b-info" dot={false}>Registro clínico</Badge>}{e.corrects_id && <Badge tone="b-warn" dot={false}>Corrige registro anterior</Badge>}{e.source === 'BLOCO_INTELIGENTE' && <Badge tone="b-neutral" dot={false}>Bloco inteligente</Badge>}{e.source === 'SINCRONIZACAO' && <Badge tone="b-neutral" dot={false}>Planilha</Badge>}<span className="muted small">por {e.author_name ?? 'Sistema'}</span></div>
+              {e.clinical && (vals.get(e.id)
+                ? <div className="small"><Badge tone="b-ok" dot={false}>Validado</Badge> <span className="muted">por {vals.get(e.id)!.validated_name ?? '—'} em {fmtDateTime(vals.get(e.id)!.validated_at)}</span></div>
+                : <div className="small row"><Badge tone="b-warn" dot={false}>Aguardando validação profissional</Badge>{cap('care.validate_clinical') && <button className="btn btn-secondary btn-sm" onClick={() => void run(() => validateEvent(e.id), 'Registro validado.').then(() => setVkey((k) => k + 1))}>Validar registro</button>}</div>)}
               {e.description && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{e.description}</p>}
               {e.original_text && <details className="small"><summary>Texto original colado</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{e.original_text}</pre></details>}
               {cap('care.create') && <button className="btn btn-ghost btn-sm" onClick={() => { setF((x) => ({ ...x, corrects_id: e.id, title: `Correção: ${e.title}`.slice(0, 200) })); setOpen(true); }}>Registrar correção</button>}

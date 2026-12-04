@@ -41,9 +41,10 @@ export const EVENT_CATEGORY: Record<string, string> = {
   INTERCORRENCIA: 'Intercorrência', HOSPITALIZACAO: 'Hospitalização', REMOCAO: 'Remoção', SOLICITACAO: 'Solicitação',
   DOCUMENTO: 'Documento', PLANO_DE_CUIDADO: 'Plano de cuidado', DECISAO_COMISSAO: 'Decisão da comissão', COMUNICACAO: 'Comunicação',
   ENCERRAMENTO: 'Encerramento', ANOTACAO: 'Anotação', CORRECAO: 'Correção de registro',
+  EVOLUCAO: 'Evolução', SOLICITACAO_TERAPIA: 'Solicitação de terapia', ORIENTACAO: 'Orientação', ATUALIZACAO_CADASTRAL: 'Atualização cadastral', OUTRO: 'Outro registro',
 };
 /** Categorias cujo registro é, por padrão, clínico (visível só a quem tem care.view_clinical) */
-export const CLINICAL_BY_DEFAULT = new Set(['AVALIACAO', 'INTERCORRENCIA', 'HOSPITALIZACAO', 'PLANO_DE_CUIDADO']);
+export const CLINICAL_BY_DEFAULT = new Set(['AVALIACAO', 'INTERCORRENCIA', 'HOSPITALIZACAO', 'PLANO_DE_CUIDADO', 'EVOLUCAO']);
 
 export const TEAM_ROLES: Record<string, string> = {
   MEDICO: 'Médico(a)', ENFERMEIRO: 'Enfermeiro(a)', TECNICO_ENFERMAGEM: 'Técnico(a) de enfermagem', FISIOTERAPEUTA: 'Fisioterapeuta',

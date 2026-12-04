@@ -149,3 +149,122 @@ export async function loadStaff(): Promise<{ id: string; full_name: string }[]> 
   if (error) return [];
   return ((data ?? []) as { id: string; full_name: string; roles: string[] }[]).filter((s) => s.roles.some((r) => r !== 'admin'));
 }
+
+/* ============================ Documentos ============================ */
+export interface CareDocument {
+  id: string; patient_id: string; storage_path: string; file_name: string; mime_type: string; size_bytes: number; category: string;
+  clinical: boolean; version: number; replaces_id: string | null; uploaded_by_name: string | null; uploaded_at: string; extraction_method: string | null;
+}
+/** Envia ao bucket PRIVADO e registra. O caminho começa pelo id do paciente (exigido pelas políticas). */
+export async function uploadDocument(patientId: string, file: File, mime: string, opts: { category?: string; clinical?: boolean; extracted_text?: string; extraction_method?: string; replaces_id?: string | null; version?: number }) {
+  const safe = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
+  const path = `${patientId}/${crypto.randomUUID()}-${safe}`;
+  const up = await supabase.storage.from('care-documents').upload(path, file, { contentType: mime, upsert: false });
+  if (up.error) throw up.error;
+  const { data, error } = await supabase.from('care_documents').insert({
+    patient_id: patientId, storage_path: path, file_name: file.name.slice(0, 200), mime_type: mime, size_bytes: file.size,
+    category: opts.category ?? 'OUTRO', clinical: !!opts.clinical, extracted_text: opts.extracted_text?.slice(0, 200000) || null,
+    extraction_method: opts.extraction_method ?? null, replaces_id: opts.replaces_id ?? null, version: opts.version ?? 1,
+  }).select('id').single();
+  if (error) { await supabase.storage.from('care-documents').remove([path]); throw error; }
+  return data.id as string;
+}
+export async function loadDocuments(patientId: string): Promise<CareDocument[]> {
+  const { data, error } = await supabase.from('care_documents').select('id,patient_id,storage_path,file_name,mime_type,size_bytes,category,clinical,version,replaces_id,uploaded_by_name,uploaded_at,extraction_method').eq('patient_id', patientId).order('uploaded_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as CareDocument[];
+}
+/** Link temporário (60 s). Nunca gera link público. */
+export async function openDocument(path: string) {
+  const { data, error } = await supabase.storage.from('care-documents').createSignedUrl(path, 60);
+  if (error) throw error;
+  window.open(data.signedUrl, '_blank', 'noopener');
+}
+
+/* ============================ Validação clínica ============================ */
+export async function validateEvent(id: string, notes?: string) {
+  const { error } = await supabase.rpc('care_validate_event', { p_event: id, p_notes: notes ?? null });
+  if (error) throw error;
+}
+export async function loadValidations(eventIds: string[]) {
+  if (!eventIds.length) return new Map<string, { validated_name: string | null; validated_at: string }>();
+  const { data } = await supabase.from('care_event_validations').select('event_id,validated_name,validated_at').in('event_id', eventIds);
+  return new Map((data ?? []).map((v) => [v.event_id as string, v as { validated_name: string | null; validated_at: string }]));
+}
+export async function loadAttentionExtra(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('care_attention_extra');
+  if (error) return {};
+  return data as Record<string, number>;
+}
+export async function addEventReturning(e: Record<string, unknown>): Promise<string> {
+  const { data, error } = await supabase.from('care_events').insert(e).select('id').single();
+  if (error) throw error;
+  return data.id as string;
+}
+
+/* ============================ CIA SYNC ============================ */
+export interface SyncSource {
+  id: string; name: string; kind: 'GOOGLE_SHEETS' | 'ARQUIVO'; spreadsheet_id: string | null; sheet_range: string | null; header_row: number;
+  key_columns: string[]; mapping: Record<string, string>; active: boolean; frequency_hours: number; review_updates: boolean;
+  last_run_at: string | null; next_run_at: string | null; stopped_at: string | null;
+}
+export interface SyncRun {
+  id: string; source_id: string; trigger_kind: string; status: string; started_at: string; finished_at: string | null; rows_read: number;
+  identified: number; created: number; updated: number; unchanged: number; ignored: number; duplicates: number; conflicts: number; errors: number; missing: number; error_message: string | null;
+}
+export interface SyncChange {
+  id: string; run_id: string; source_key: string | null; row_number: number | null; patient_id: string | null; kind: string; field: string | null;
+  sheet_value: string | null; system_value: string | null; base_value: string | null; row_data: Record<string, string> | null; status: string; message: string | null;
+  decided_by_name: string | null; decided_at: string | null; created_at: string;
+}
+export async function loadSyncSources(): Promise<SyncSource[]> {
+  const { data, error } = await supabase.from('care_sync_sources').select('*').order('created_at');
+  if (error) throw error;
+  return (data ?? []) as SyncSource[];
+}
+export async function saveSyncSource(s: Partial<SyncSource>) {
+  const { id, last_run_at: _a, next_run_at: _b, stopped_at: _c, ...rest } = s; void _a; void _b; void _c;
+  const q = id ? supabase.from('care_sync_sources').update(rest).eq('id', id).select('id').single() : supabase.from('care_sync_sources').insert(rest).select('id').single();
+  const { data, error } = await q;
+  if (error) throw error;
+  return data.id as string;
+}
+export async function loadSyncRuns(limit = 50): Promise<SyncRun[]> {
+  const { data, error } = await supabase.from('care_sync_runs').select('*').order('started_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data ?? []) as SyncRun[];
+}
+export async function loadSyncChanges(filter: { runId?: string; pendingOnly?: boolean; kind?: string }): Promise<SyncChange[]> {
+  let q = supabase.from('care_sync_changes').select('*').order('created_at', { ascending: false }).limit(1000);
+  if (filter.runId) q = q.eq('run_id', filter.runId);
+  if (filter.pendingOnly) q = q.eq('status', 'PENDENTE_REVISAO');
+  if (filter.kind) q = q.eq('kind', filter.kind);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as SyncChange[];
+}
+export type SyncRow = { row: number; values: Record<string, string> };
+export async function ingestRows(sourceId: string, rows: SyncRow[], dryRun: boolean) {
+  const { data, error } = await supabase.rpc('care_sync_ingest', { p_source: sourceId, p_trigger: 'ARQUIVO', p_rows: rows, p_dry_run: dryRun });
+  if (error) throw error;
+  return data as { run_id?: string; previa: boolean; contagens: Record<string, number>; alteracoes?: { linha: number; chave: string; tipo: string; campo: string | null; planilha: string | null; sistema: string | null; mensagem: string | null }[] };
+}
+/** Execução manual/prévia do robô (Edge Function). */
+export async function runSheetSync(sourceId: string, dryRun: boolean) {
+  const { data, error } = await supabase.functions.invoke('cia-sync', { body: { source_id: sourceId, dry_run: dryRun } });
+  if (error) throw error;
+  return data as { ok: boolean; results?: { source: string; error?: string; contagens?: Record<string, number>; alteracoes?: unknown[] }[]; error?: string };
+}
+export async function decideChange(id: string, approve: boolean, linkPatient?: string | null) {
+  const { error } = await supabase.rpc('care_sync_decide', { p_change: id, p_approve: approve, p_link_patient: linkPatient ?? null });
+  if (error) throw error;
+}
+export async function revertRun(id: string) {
+  const { data, error } = await supabase.rpc('care_sync_revert', { p_run: id });
+  if (error) throw error;
+  return data as { revertidos: number; mantidos_por_terem_registros_novos: number };
+}
+export async function stopSource(id: string) {
+  const { error } = await supabase.rpc('care_sync_stop', { p_source: id });
+  if (error) throw error;
+}

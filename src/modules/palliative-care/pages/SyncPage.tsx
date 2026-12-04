@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertBox, Badge, ConfirmDialog, EmptyState, ErrorBox, PageHeader, PageLoading, SelectInput, StatCard, Tabs, TextInput, useToast } from '../../../core/components/ui';
+import { friendlyError } from '../../../core/lib/errors';
+import { fmtDateTime } from '../../../core/lib/dates';
+import { useAuth } from '../../../core/auth/AuthProvider';
+import {
+  decideChange, ingestRows, loadPatients, loadSyncChanges, loadSyncRuns, loadSyncSources, revertRun, runSheetSync, saveSyncSource, stopSource,
+  type PatientRow, type SyncChange, type SyncRun, type SyncSource,
+} from '../services/care';
+import { readWorkbook, parseDelimited, suggestField, type Table } from '../domain/tableReader';
+
+type Tab = 'painel' | 'importar' | 'revisao' | 'historico' | 'config';
+const FIELD_LABEL: Record<string, string> = {
+  ignorar: 'Não importar', full_name: 'Nome completo', social_name: 'Nome social', birth_date: 'Data de nascimento', external_id: 'Nº de atendimento / prontuário',
+  health_plan: 'Operadora / convênio', care_modality: 'Modalidade assistencial', address_raw: 'Endereço', neighborhood: 'Bairro', city: 'Cidade', state: 'UF', cep: 'CEP',
+};
+const KIND: Record<string, [string, string]> = {
+  NOVO: ['Novo cadastro', 'b-ok'], ATUALIZADO: ['Atualização', 'b-info'], IGNORADO: ['Ignorado', 'b-neutral'], DUPLICIDADE: ['Duplicidade', 'b-warn'],
+  CONFLITO: ['Conflito', 'b-crit'], ERRO: ['Erro', 'b-crit'], AUSENTE: ['Ausente da planilha', 'b-neutral'],
+};
+const STATUS: Record<string, string> = { APLICADO: 'Aplicado', PENDENTE_REVISAO: 'Aguardando revisão', APROVADO: 'Aprovado', REJEITADO: 'Rejeitado', REVERTIDO: 'Revertido', INFORMATIVO: 'Informativo' };
+const SLOTS = (h: number) => (h === 6 ? '00h, 06h, 12h e 18h' : h === 12 ? '00h e 12h' : '00h');
+
+export default function SyncPage() {
+  const { hasCap } = useAuth();
+  const toast = useToast();
+  const canAdmin = hasCap('palliative_care', 'care.sync');
+  const [tab, setTab] = useState<Tab>('painel');
+  const [sources, setSources] = useState<SyncSource[] | null>(null);
+  const [runs, setRuns] = useState<SyncRun[]>([]);
+  const [pending, setPending] = useState<SyncChange[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const reload = useCallback(async () => {
+    try {
+      const [s, r, p] = await Promise.all([loadSyncSources(), loadSyncRuns(), loadSyncChanges({ pendingOnly: true })]);
+      setSources(s); setRuns(r); setPending(p); setError(null);
+    } catch (e) { setError(friendlyError(e)); }
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+
+  if (error) return <ErrorBox error={error} onRetry={() => void reload()} />;
+  if (!sources) return <PageLoading />;
+  const src = sources[0];
+  const last = runs[0];
+
+  async function manual(s: SyncSource, dry: boolean) {
+    setBusy(true);
+    try {
+      const r = await runSheetSync(s.id, dry);
+      const res = r.results?.[0];
+      if (r.error || res?.error) toast('error', r.error ?? res?.error ?? 'Falha.');
+      else toast('success', dry ? `Prévia: ${JSON.stringify(res?.contagens)}` : 'Sincronização concluída.');
+      await reload();
+    } catch (e) { toast('error', friendlyError(e) + ' (a função cia-sync está publicada?)'); } finally { setBusy(false); }
+  }
+  async function toggle(s: SyncSource) {
+    try { await saveSyncSource({ id: s.id, active: !s.active }); toast('success', s.active ? 'Sincronização desativada.' : 'Sincronização ativada.'); await reload(); }
+    catch (e) { toast('error', friendlyError(e)); }
+  }
+
+  return (
+    <div className="stack">
+      <PageHeader title="CIA SYNC" subtitle="Migração da planilha da comissão para o CIA EXPERIENCE · integração temporária, somente leitura" />
+      <Tabs value={tab} onChange={setTab} tabs={[
+        { value: 'painel', label: 'Painel' }, { value: 'importar', label: 'Importar arquivo' },
+        { value: 'revisao', label: `Revisão${pending.length ? ` (${pending.length})` : ''}` }, { value: 'historico', label: 'Histórico' },
+        ...(canAdmin ? [{ value: 'config' as Tab, label: 'Configuração' }] : []),
+      ]} />
+
+      {tab === 'painel' && (
+        sources.length === 0 ? (
+          <EmptyState icon="refresh" title="Nenhuma fonte configurada">{canAdmin ? 'Abra a aba Configuração para cadastrar a planilha e o mapeamento das colunas.' : 'A coordenação ainda não configurou a sincronização.'}</EmptyState>
+        ) : (
+          <div className="stack">
+            {sources.map((s) => (
+              <section key={s.id} className="card stack-sm">
+                <div className="row-between">
+                  <div><h2>{s.name}</h2><span className="muted small">{s.kind === 'GOOGLE_SHEETS' ? `Google Sheets · ${s.sheet_range ?? 'intervalo não definido'}` : 'Importação por arquivo'} · identificador: {s.key_columns.join(' + ') || 'NÃO DEFINIDO'}</span></div>
+                  {s.stopped_at ? <Badge tone="b-neutral">Encerrada em {fmtDateTime(s.stopped_at)}</Badge> : s.kind === 'GOOGLE_SHEETS' ? <Badge tone={s.active ? 'b-ok' : 'b-warn'}>{s.active ? 'Automática ativa' : 'Automática desativada'}</Badge> : null}
+                </div>
+                {s.kind === 'GOOGLE_SHEETS' && !s.stopped_at && <p className="small">Horários (Brasília): {SLOTS(s.frequency_hours)} · Última execução: <b>{s.last_run_at ? fmtDateTime(s.last_run_at) : 'nunca'}</b> · Próxima: <b>{s.active ? (s.next_run_at ? fmtDateTime(s.next_run_at) : 'no próximo horário') : '—'}</b></p>}
+                {canAdmin && !s.stopped_at && s.kind === 'GOOGLE_SHEETS' && (
+                  <div className="row">
+                    <button className="btn btn-secondary" disabled={busy} onClick={() => void manual(s, true)}>Prévia (não grava)</button>
+                    <button className="btn btn-primary" disabled={busy} onClick={() => void manual(s, false)}>Sincronizar agora</button>
+                    <button className="btn btn-ghost" onClick={() => void toggle(s)}>{s.active ? 'Desativar automática' : 'Ativar automática'}</button>
+                  </div>
+                )}
+              </section>
+            ))}
+            {last && (
+              <section>
+                <h2 className="section-title">Última execução · {fmtDateTime(last.started_at)} · {last.status}</h2>
+                {last.error_message && <AlertBox kind="critical">{last.error_message}</AlertBox>}
+                <RunStats r={last} />
+              </section>
+            )}
+          </div>
+        )
+      )}
+      {tab === 'importar' && <ImportTab sources={sources} onDone={() => { void reload(); setTab('historico'); }} />}
+      {tab === 'revisao' && <ReviewTab changes={pending} onChanged={() => void reload()} />}
+      {tab === 'historico' && <HistoryTab runs={runs} sources={sources} canAdmin={canAdmin} onChanged={() => void reload()} />}
+      {tab === 'config' && canAdmin && <ConfigTab source={src} onSaved={() => void reload()} />}
+    </div>
+  );
+}
+
+function RunStats({ r }: { r: SyncRun }) {
+  const items: [string, number][] = [['Linhas lidas', r.rows_read], ['Identificadas', r.identified], ['Novos cadastros', r.created], ['Atualizados', r.updated],
+    ['Sem alteração', r.unchanged], ['Ignorados', r.ignored], ['Duplicidades', r.duplicates], ['Conflitos', r.conflicts], ['Erros', r.errors], ['Ausentes da planilha', r.missing]];
+  return <div className="grid grid-stats">{items.map(([l, v]) => <StatCard key={l} label={l} value={v} />)}</div>;
+}
+
+/* ------------------------------ Importar arquivo ------------------------------ */
+function ImportTab({ sources, onDone }: { sources: SyncSource[]; onDone: () => void }) {
+  const toast = useToast();
+  const [sourceId, setSourceId] = useState(sources[0]?.id ?? '');
+  const [tables, setTables] = useState<Table[]>([]);
+  const [sheet, setSheet] = useState(0);
+  const [paste, setPaste] = useState('');
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof ingestRows>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const s = sources.find((x) => x.id === sourceId);
+  const t = tables[sheet];
+  const missingHeaders = s && t ? [...s.key_columns, ...Object.keys(s.mapping)].filter((h) => !t.headers.includes(h)) : [];
+
+  async function load(f: File | undefined) {
+    if (!f) return;
+    try { const ts = await readWorkbook(f, s?.header_row ?? 1); setTables(ts); setSheet(0); setPreview(null); } catch (e) { toast('error', friendlyError(e)); }
+  }
+  async function run(dry: boolean) {
+    if (!s || !t) return;
+    setBusy(true);
+    try {
+      const r = await ingestRows(s.id, t.rows, dry);
+      setPreview(dry ? r : null);
+      if (!dry) { toast('success', `Importação concluída: ${r.contagens.novas} novo(s), ${r.contagens.atualizadas} atualizado(s), ${r.contagens.conflitos} conflito(s).`); onDone(); }
+    } catch (e) { toast('error', friendlyError(e)); } finally { setBusy(false); }
+  }
+
+  if (sources.length === 0) return <EmptyState icon="upload" title="Configure uma fonte antes">A coordenação define o identificador e o mapeamento das colunas na aba Configuração.</EmptyState>;
+  return (
+    <section className="card stack">
+      <AlertBox kind="warning" title="Antes da importação real">Enquanto o sistema estiver em modo demonstração, use somente uma cópia <b>anonimizada</b> (nomes e documentos fictícios). Dados reais só depois da aprovação institucional.</AlertBox>
+      <SelectInput label="Fonte / mapeamento" value={sourceId} onChange={setSourceId} options={sources.filter((x) => !x.stopped_at).map((x) => ({ value: x.id, label: x.name }))} />
+      <div className="row">
+        <input ref={fileRef} type="file" accept=".xlsx,.csv" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
+        <button className="btn btn-secondary" onClick={() => fileRef.current?.click()}>Escolher arquivo Excel ou CSV</button>
+        <span className="muted small">ou cole abaixo as linhas copiadas da planilha (com o cabeçalho)</span>
+      </div>
+      <textarea className="textarea" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Cole aqui (Ctrl+V) as células copiadas do Google Sheets ou Excel, incluindo a linha de títulos" />
+      {paste.trim() && <div><button className="btn btn-secondary btn-sm" onClick={() => { setTables([parseDelimited(paste, 'Texto colado', 1)]); setSheet(0); setPreview(null); }}>Usar texto colado</button></div>}
+      {tables.length > 1 && <SelectInput label="Aba" value={String(sheet)} onChange={(v) => { setSheet(Number(v)); setPreview(null); }} options={tables.map((x, i) => ({ value: String(i), label: `${x.sheet} (${x.rows.length} linhas)` }))} />}
+      {t && (<>
+        <p className="small"><b>{t.rows.length}</b> linha(s) com dados · {t.headers.length} coluna(s).</p>
+        {missingHeaders.length > 0 && <AlertBox kind="critical" title="Colunas do mapeamento não encontradas">{missingHeaders.join(', ')}. Confira a aba e a linha de títulos.</AlertBox>}
+        <div className="row">
+          <button className="btn btn-secondary" disabled={busy || missingHeaders.length > 0} onClick={() => void run(true)}>1. Ver prévia (não grava)</button>
+          <button className="btn btn-primary" disabled={busy || !preview || missingHeaders.length > 0} onClick={() => void run(false)}>2. Confirmar importação</button>
+        </div>
+      </>)}
+      {preview && (
+        <div className="stack-sm">
+          <h3 className="section-title">Prévia</h3>
+          <div className="row">{Object.entries(preview.contagens).map(([k, v]) => <Badge key={k} tone="b-neutral" dot={false}>{k.replace('_', ' ')}: {v}</Badge>)}</div>
+          <ChangesTable rows={(preview.alteracoes ?? []).map((a, i) => ({ id: String(i), row_number: a.linha, source_key: a.chave, kind: a.tipo, field: a.campo, sheet_value: a.planilha, system_value: a.sistema, message: a.mensagem, status: '' } as unknown as SyncChange))} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ChangesTable({ rows, actions }: { rows: SyncChange[]; actions?: (c: SyncChange) => React.ReactNode }) {
+  if (rows.length === 0) return <p className="muted small">Nenhuma alteração.</p>;
+  return (
+    <div className="table-wrap"><table className="table"><thead><tr><th>Linha</th><th>Identificador</th><th>Tipo</th><th>Campo</th><th>Planilha</th><th>Sistema</th><th>Situação</th>{actions && <th></th>}</tr></thead><tbody>
+      {rows.slice(0, 500).map((c) => (
+        <tr key={c.id}>
+          <td>{c.row_number ?? '—'}</td><td>{c.source_key ?? '—'}</td>
+          <td><Badge tone={KIND[c.kind]?.[1] ?? 'b-neutral'}>{KIND[c.kind]?.[0] ?? c.kind}</Badge></td>
+          <td>{c.field ? FIELD_LABEL[c.field] ?? c.field : c.row_data?.full_name ?? '—'}</td>
+          <td>{c.sheet_value ?? '—'}</td><td>{c.system_value ?? '—'}</td>
+          <td className="small">{STATUS[c.status] ?? ''}{c.message && <div className="muted">{c.message}</div>}{c.patient_id && <div><Link to={`/care/pacientes/${c.patient_id}`}>ver paciente</Link></div>}</td>
+          {actions && <td>{actions(c)}</td>}
+        </tr>))}
+    </tbody></table></div>
+  );
+}
+
+/* ------------------------------ Revisão humana ------------------------------ */
+function ReviewTab({ changes, onChanged }: { changes: SyncChange[]; onChanged: () => void }) {
+  const toast = useToast();
+  const [patients, setPatients] = useState<PatientRow[]>([]);
+  useEffect(() => { loadPatients().then(setPatients).catch(() => {}); }, []);
+  const act = (c: SyncChange, ok: boolean, link?: string | null) => decideChange(c.id, ok, link).then(() => { toast('success', 'Decisão registrada.'); onChanged(); }).catch((e) => toast('error', friendlyError(e)));
+  if (changes.length === 0) return <EmptyState icon="check" title="Nada aguardando revisão" />;
+  return (
+    <section className="stack">
+      <AlertBox kind="info" title="Como decidir">
+        <b>Conflito:</b> o valor mudou no sistema e na planilha. “Usar planilha” substitui; “Manter sistema” preserva. <b>Atualização:</b> confirme se a mudança da planilha deve ser aplicada.
+        <b> Duplicidade:</b> “É a mesma pessoa” vincula ao cadastro existente (completa só campos vazios); “Cadastrar como novo” cria outro paciente; “Não importar” ignora a linha.
+      </AlertBox>
+      <ChangesTable rows={changes} actions={(c) => c.kind === 'DUPLICIDADE' ? (
+        <div className="stack-sm">
+          {c.patient_id && <button className="btn btn-secondary btn-sm" onClick={() => void act(c, true, c.patient_id)}>É a mesma pessoa ({patients.find((p) => p.id === c.patient_id)?.full_name ?? 'cadastro existente'})</button>}
+          <button className="btn btn-ghost btn-sm" onClick={() => void act(c, true, null)}>Cadastrar como novo</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => void act(c, false)}>Não importar</button>
+        </div>
+      ) : (
+        <div className="stack-sm">
+          <button className="btn btn-secondary btn-sm" onClick={() => void act(c, true)}>Usar planilha</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => void act(c, false)}>Manter sistema</button>
+        </div>
+      )} />
+    </section>
+  );
+}
+
+/* ------------------------------ Histórico ------------------------------ */
+function HistoryTab({ runs, sources, canAdmin, onChanged }: { runs: SyncRun[]; sources: SyncSource[]; canAdmin: boolean; onChanged: () => void }) {
+  const toast = useToast();
+  const [open, setOpen] = useState<string | null>(null);
+  const [changes, setChanges] = useState<SyncChange[]>([]);
+  const [kind, setKind] = useState('');
+  const [revert, setRevert] = useState<SyncRun | null>(null);
+  useEffect(() => { if (open) void loadSyncChanges({ runId: open, kind: kind || undefined }).then(setChanges).catch(() => setChanges([])); }, [open, kind]);
+  if (runs.length === 0) return <EmptyState icon="history" title="Nenhuma sincronização executada" />;
+  return (
+    <section className="stack">
+      <div className="table-wrap"><table className="table"><thead><tr><th>Início</th><th>Fonte</th><th>Origem</th><th>Situação</th><th>Novos</th><th>Atualiz.</th><th>Confl.</th><th>Dupl.</th><th>Erros</th><th></th></tr></thead><tbody>
+        {runs.map((r) => (
+          <tr key={r.id}>
+            <td>{fmtDateTime(r.started_at)}</td><td>{sources.find((s) => s.id === r.source_id)?.name ?? '—'}</td><td>{r.trigger_kind}</td>
+            <td><Badge tone={r.status === 'CONCLUIDO' ? 'b-ok' : r.status === 'FALHOU' ? 'b-crit' : 'b-neutral'}>{r.status}</Badge>{r.error_message && <div className="small muted">{r.error_message}</div>}</td>
+            <td>{r.created}</td><td>{r.updated}</td><td>{r.conflicts}</td><td>{r.duplicates}</td><td>{r.errors}</td>
+            <td className="row"><button className="btn btn-ghost btn-sm" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Fechar' : 'Detalhes'}</button>
+              {canAdmin && r.status === 'CONCLUIDO' && (r.created + r.updated) > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setRevert(r)}>Reverter</button>}</td>
+          </tr>))}
+      </tbody></table></div>
+      {open && (
+        <div className="stack-sm">
+          <div className="chips">{['', 'NOVO', 'ATUALIZADO', 'CONFLITO', 'DUPLICIDADE', 'IGNORADO', 'ERRO', 'AUSENTE'].map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{k ? KIND[k][0] : 'Todos'}</button>)}</div>
+          <ChangesTable rows={changes} />
+        </div>
+      )}
+      {revert && (
+        <ConfirmDialog danger title="Reverter este lote?" confirmLabel="Reverter" onCancel={() => setRevert(null)}
+          message={<>Desfaz os cadastros e atualizações deste lote. Pacientes que já receberam registros, documentos ou pendências, e campos alterados depois, são <b>mantidos</b>.</>}
+          onConfirm={() => void revertRun(revert.id).then((r) => { toast('success', `Revertidos: ${r.revertidos}. Mantidos: ${r.mantidos_por_terem_registros_novos}.`); setRevert(null); onChanged(); }).catch((e) => toast('error', friendlyError(e)))} />
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------ Configuração ------------------------------ */
+function ConfigTab({ source, onSaved }: { source?: SyncSource; onSaved: () => void }) {
+  const toast = useToast();
+  const [s, setS] = useState<Partial<SyncSource>>(source ?? { name: 'Planilha da Comissão de Cuidados Paliativos', kind: 'GOOGLE_SHEETS', header_row: 1, key_columns: [], mapping: {}, frequency_hours: 6, review_updates: true, active: false });
+  const [headers, setHeaders] = useState<string[]>(Object.keys(source?.mapping ?? {}));
+  const [stop, setStop] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const mapping = s.mapping ?? {};
+  const keys = s.key_columns ?? [];
+  const nameOnlyKey = keys.length > 0 && keys.every((k) => mapping[k] === 'full_name');
+
+  async function sample(f: File | undefined) {
+    if (!f) return;
+    try {
+      const [t] = await readWorkbook(f, s.header_row ?? 1);
+      setHeaders(t.headers);
+      setS((x) => ({ ...x, mapping: Object.fromEntries(t.headers.map((h) => [h, x.mapping?.[h] ?? suggestField(h)])) }));
+      toast('info', `${t.headers.length} colunas lidas. Confira o mapeamento sugerido.`);
+    } catch (e) { toast('error', friendlyError(e)); }
+  }
+  async function save() {
+    try {
+      const sheetId = (s.spreadsheet_id ?? '').match(/\/d\/([A-Za-z0-9_-]{20,})/)?.[1] ?? s.spreadsheet_id ?? null;
+      await saveSyncSource({ ...s, spreadsheet_id: s.kind === 'GOOGLE_SHEETS' ? sheetId : null });
+      toast('success', 'Configuração salva.'); onSaved();
+    } catch (e) { toast('error', friendlyError(e)); }
+  }
+  return (
+    <section className="card stack">
+      <div className="grid grid-2">
+        <TextInput label="Nome da fonte" required value={s.name} onChange={(v) => setS((x) => ({ ...x, name: v }))} maxLength={120} />
+        <SelectInput label="Tipo" value={s.kind} onChange={(v) => setS((x) => ({ ...x, kind: (v || 'GOOGLE_SHEETS') as SyncSource['kind'] }))} options={[{ value: 'GOOGLE_SHEETS', label: 'Google Sheets (robô automático)' }, { value: 'ARQUIVO', label: 'Somente arquivo (Excel/CSV)' }]} />
+        {s.kind === 'GOOGLE_SHEETS' && (<>
+          <TextInput label="Link ou ID da planilha" value={s.spreadsheet_id} onChange={(v) => setS((x) => ({ ...x, spreadsheet_id: v.trim() }))} hint="Cole o link da planilha. Só o ID é guardado. A planilha continua privada." />
+          <TextInput label="Aba e intervalo" value={s.sheet_range} onChange={(v) => setS((x) => ({ ...x, sheet_range: v }))} placeholder="Ex.: Pacientes!A1:AZ" hint="Nome da aba exatamente como aparece embaixo da planilha, seguido de !A1:AZ" />
+          <SelectInput label="Frequência" value={String(s.frequency_hours)} onChange={(v) => setS((x) => ({ ...x, frequency_hours: Number(v) || 6 }))} options={[{ value: '6', label: 'A cada 6 horas (00h, 06h, 12h, 18h)' }, { value: '12', label: 'A cada 12 horas (00h, 12h)' }, { value: '24', label: 'Uma vez por dia (00h)' }]} />
+        </>)}
+        <TextInput label="Linha dos títulos" type="number" value={s.header_row} onChange={(v) => setS((x) => ({ ...x, header_row: Math.min(50, Math.max(1, Number(v) || 1)) }))} />
+      </div>
+      <label className="row"><input type="checkbox" checked={!!s.review_updates} onChange={(e) => setS((x) => ({ ...x, review_updates: e.target.checked }))} /> Atualizações de pacientes já cadastrados exigem revisão humana antes de aplicar (recomendado no início)</label>
+
+      <h3 className="section-title">Mapeamento das colunas</h3>
+      <div className="row">
+        <input ref={fileRef} type="file" accept=".xlsx,.csv" hidden onChange={(e) => { void sample(e.target.files?.[0]); e.target.value = ''; }} />
+        <button className="btn btn-secondary" onClick={() => fileRef.current?.click()}>Ler títulos de uma cópia ANONIMIZADA (.xlsx ou .csv)</button>
+      </div>
+      {headers.length > 0 && (
+        <div className="table-wrap"><table className="table"><thead><tr><th>Coluna da planilha</th><th>Campo no sistema</th><th>Faz parte do identificador?</th></tr></thead><tbody>
+          {headers.map((h) => (
+            <tr key={h}><td><b>{h}</b></td>
+              <td><select className="select" value={mapping[h] ?? 'ignorar'} onChange={(e) => setS((x) => ({ ...x, mapping: { ...x.mapping, [h]: e.target.value } }))}>{Object.entries(FIELD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
+              <td><input type="checkbox" checked={keys.includes(h)} onChange={(e) => setS((x) => ({ ...x, key_columns: e.target.checked ? [...(x.key_columns ?? []), h] : (x.key_columns ?? []).filter((k) => k !== h) }))} /></td>
+            </tr>))}
+        </tbody></table></div>
+      )}
+      {keys.length === 0 && <AlertBox kind="warning">Marque a(s) coluna(s) do <b>identificador estável</b> (ex.: nº de atendimento ou carteirinha). Sem isso a sincronização não roda.</AlertBox>}
+      {nameOnlyKey && <AlertBox kind="critical">O identificador não pode ser só o nome: nomes se repetem e mudam. Use um número de atendimento/carteirinha ou combine nome + data de nascimento.</AlertBox>}
+      <div className="row">
+        <button className="btn btn-primary" disabled={!s.name || nameOnlyKey} onClick={() => void save()}>Salvar configuração</button>
+        {source && !source.stopped_at && <button className="btn btn-ghost" onClick={() => setStop(true)}>Encerrar definitivamente</button>}
+      </div>
+      {stop && source && (
+        <ConfirmDialog danger title="Encerrar a sincronização definitivamente?" confirmLabel="Encerrar" onCancel={() => setStop(false)}
+          message={<>Use quando o CIA EXPERIENCE substituir a planilha. O robô deixa de ler esta fonte; pacientes e históricos são mantidos. Depois, siga a etapa 18 do manual para remover o agendamento e as credenciais.</>}
+          onConfirm={() => void stopSource(source.id).then(() => { toast('success', 'Sincronização encerrada.'); setStop(false); onSaved(); }).catch((e) => toast('error', friendlyError(e)))} />
+      )}
+    </section>
+  );
+}

@@ -17,7 +17,7 @@ export default function TasksPage() {
   const [params, setParams] = useSearchParams();
   const [rows, setRows] = useState<CareTask[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>(params.get('vencidas') ? 'vencidas' : 'lista');
+  const [view, setView] = useState<View>(params.get('vencidas') ? 'vencidas' : params.get('minhas') ? 'minhas' : 'lista');
   const [q, setQ] = useState('');
   const [showDone, setShowDone] = useState(false);
   const [edit, setEdit] = useState<Record<string, unknown> | null>(null);

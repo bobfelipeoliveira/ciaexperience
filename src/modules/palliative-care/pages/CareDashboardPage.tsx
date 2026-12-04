@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ErrorBox, PageHeader, PageLoading, StatCard, AlertBox } from '../../../core/components/ui';
 import { friendlyError } from '../../../core/lib/errors';
 import { useAuth } from '../../../core/auth/AuthProvider';
-import { loadDashboard, type Dashboard } from '../services/care';
+import { loadAttentionExtra, loadDashboard, type Dashboard } from '../services/care';
 import { PROGRAM_NAME } from '../domain/labels';
 
 /**
@@ -30,6 +30,12 @@ export const CARE_INDICATORS: { key: string; label: string; to: string; definiti
   { key: 'contatos_sem_autorizacao', label: 'Contatos sem autorização de comunicação', to: '/care/pacientes?consentimento=pendente', attention: true, definition: 'Familiares de pacientes ativos sem consentimento AUTORIZADO. Nenhuma mensagem é enviada a eles.' },
 ];
 
+/** Itens de atenção que vêm de care_attention_extra() (validação clínica e revisão da planilha). */
+export const EXTRA_ATTENTION = [
+  { key: 'clinicos_aguardando_validacao', label: 'Registros clínicos aguardando validação', to: '/care/pacientes' },
+  { key: 'sync_aguardando_revisao', label: 'Planilha: itens aguardando revisão', to: '/care/sync' },
+];
+
 export default function CareDashboardPage() {
   const { hasCap } = useAuth();
   const nav = useNavigate();
@@ -37,10 +43,16 @@ export default function CareDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(() => { setError(null); loadDashboard().then(setData).catch((e) => setError(friendlyError(e))); }, []);
   useEffect(reload, [reload]);
+  const [extra, setExtra] = useState<Record<string, number>>({});
+  useEffect(() => { void loadAttentionExtra().then(setExtra); }, []);
+  const cap = (c: string) => hasCap('palliative_care', c);
 
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <PageLoading />;
-  const attention = CARE_INDICATORS.filter((i) => i.attention && (data[i.key] ?? 0) > 0);
+  const attention = [
+    ...CARE_INDICATORS.filter((i) => i.attention && (data[i.key] ?? 0) > 0).map((i) => ({ key: i.key, label: i.label, to: i.to, n: data[i.key] })),
+    ...EXTRA_ATTENTION.filter((i) => (extra[i.key] ?? 0) > 0).map((i) => ({ ...i, n: extra[i.key] })),
+  ];
 
   return (
     <div className="stack">
@@ -50,11 +62,18 @@ export default function CareDashboardPage() {
           <Link className="btn btn-secondary" to="/care/pendencias">Central de pendências</Link>
         </>} />
 
+      <section className="quick-actions" aria-label="Ações rápidas">
+        {cap('care.create') && <Link className="quick" to="/care/bloco"><b>Bloco inteligente</b><span>Colar evolução, visita, contato ou anexar documento</span></Link>}
+        {cap('care.create') && <Link className="quick" to="/care/pacientes/novo"><b>Incluir paciente</b><span>Novo cadastro com verificação de duplicidade</span></Link>}
+        <Link className="quick" to="/care/pendencias?minhas=1"><b>Minhas pendências</b><span>O que está sob a minha responsabilidade</span></Link>
+        <Link className="quick" to="/care/pacientes"><b>Consultar paciente</b><span>Ficha, linha do tempo, documentos e histórico</span></Link>
+      </section>
+
       <section className="card">
         <div className="card-head"><div><h2>O que precisa da nossa atenção hoje?</h2><p>Clique em um item para ver a lista correspondente.</p></div></div>
         {attention.length === 0
           ? <AlertBox kind="success" title="Nada urgente por aqui.">Não há visitas atrasadas, pendências vencidas nem famílias aguardando contato.</AlertBox>
-          : <div className="attention">{attention.map((i) => <Link key={i.key} to={i.to}><span>{i.label}</span><b>{data[i.key]}</b></Link>)}</div>}
+          : <div className="attention">{attention.map((i) => <Link key={i.key} to={i.to}><span>{i.label}</span><b>{i.n}</b></Link>)}</div>}
       </section>
 
       <section>

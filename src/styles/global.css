@@ -408,3 +408,10 @@ a.hub-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
 :root[data-theme="dark"] .topbar-title strong { color: var(--ink-900); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .stat-wrap { display: grid; }
+
+/* CIA CARE — ações rápidas (página inicial simples para a equipe do Programa) */
+.quick-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.quick-actions .quick { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: var(--radius-lg); background: var(--surface-0); border: 1px solid var(--line-200); color: inherit; text-decoration: none; }
+.quick-actions .quick:hover, .quick-actions .quick:focus-visible { border-color: var(--solar-pink-300); }
+.quick-actions .quick b { color: var(--solar-wine-700); }
+.quick-actions .quick span { font-size: .85rem; color: var(--color-text-muted); }
