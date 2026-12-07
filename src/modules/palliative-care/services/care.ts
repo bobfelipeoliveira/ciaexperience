@@ -208,10 +208,11 @@ export interface SyncSource {
   id: string; name: string; kind: 'GOOGLE_SHEETS' | 'ARQUIVO'; spreadsheet_id: string | null; sheet_range: string | null; header_row: number;
   key_columns: string[]; mapping: Record<string, string>; active: boolean; frequency_hours: number; review_updates: boolean;
   last_run_at: string | null; next_run_at: string | null; stopped_at: string | null;
+  one_shot?: boolean; legacy_source_id?: string | null;
 }
 export interface SyncRun {
   id: string; source_id: string; trigger_kind: string; status: string; started_at: string; finished_at: string | null; rows_read: number;
-  identified: number; created: number; updated: number; unchanged: number; ignored: number; duplicates: number; conflicts: number; errors: number; missing: number; error_message: string | null;
+  identified: number; created: number; updated: number; unchanged: number; ignored: number; duplicates: number; conflicts: number; errors: number; missing: number; error_message: string | null; legacy_skipped?: number;
 }
 export interface SyncChange {
   id: string; run_id: string; source_key: string | null; row_number: number | null; patient_id: string | null; kind: string; field: string | null;

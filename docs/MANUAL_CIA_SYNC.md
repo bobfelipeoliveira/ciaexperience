@@ -113,7 +113,7 @@ Planilha Google (privada) ──leitura──> Robô "cia-sync" (Supabase Edge F
 
 ## Etapas 7, 8 e 9: Criar as tabelas, rodar o SQL e criar as políticas RLS
 
-As três etapas estão em dois arquivos, aplicados **nesta ordem**: **`supabase/migrations/007_cia_sync_smart_care.sql`** e depois **`supabase/migrations/008_cia_care_campos_planilha_comissao.sql`** (campos da planilha da Comissão: frequência, situação, quem indicou, diagnóstico como registro a validar e médicos na equipe). Se um dia a 007 for executada de novo, execute a 008 logo em seguida. Ele cria as tabelas do CIA SYNC, os novos campos e categorias, o perfil "Referência do Programa", as funções de sincronização e **todas as políticas RLS**. Ele também é **idempotente**: pode ser executado de novo sem duplicar nada.
+As três etapas estão em dois arquivos, aplicados **nesta ordem**: **`supabase/migrations/007_cia_sync_smart_care.sql`** depois **`supabase/migrations/008_cia_care_campos_planilha_comissao.sql`** (campos da planilha da Comissão: frequência, situação, quem indicou, diagnóstico como registro a validar e médicos na equipe) e depois **`supabase/migrations/009_cia_sync_transicao_planilha.sql`** (importação única dos pacientes atuais e robô só para quem tem Nº Atendimento). Se uma delas for executada de novo, execute as seguintes logo em seguida, na ordem. Ele cria as tabelas do CIA SYNC, os novos campos e categorias, o perfil "Referência do Programa", as funções de sincronização e **todas as políticas RLS**. Ele também é **idempotente**: pode ser executado de novo sem duplicar nada.
 
 > **Pré-requisitos:**
 > - a migration 006 já foi aplicada (já foi);
@@ -124,7 +124,7 @@ As três etapas estão em dois arquivos, aplicados **nesta ordem**: **`supabase/
 1. No GitHub, abra o arquivo `supabase/migrations/007_cia_sync_smart_care.sql`, clique em **Raw**, selecione tudo (Ctrl+A) e copie (Ctrl+C).
 2. No Supabase, abra **SQL Editor → New query** ⚠️, cole o conteúdo (Ctrl+V) e clique em **Run**.
 3. **Resultado esperado:** "Success. No rows returned".
-   Repita os passos 1 a 3 com o arquivo `008_cia_care_campos_planilha_comissao.sql`. O resultado esperado é o mesmo.
+   Repita os passos 1 a 3 com os arquivos `008_cia_care_campos_planilha_comissao.sql` e `009_cia_sync_transicao_planilha.sql`, nessa ordem. O resultado esperado é o mesmo.
 4. **Como testar (etapa 9, RLS):** numa nova consulta, cole o SQL abaixo e clique em **Run**.
 
 ```sql
@@ -185,6 +185,17 @@ select status, return_message, start_time from cron.job_run_details order by sta
   - Para remover, execute `supabase/cron/encerrar_cia_sync.sql` (etapa 18).
 
 ## Etapa 12: Testar a primeira sincronização (com a cópia anonimizada)
+
+> **Transição combinada (07/12/2026).** São duas fontes, nesta ordem:
+> 1. **"Nova: importação única dos pacientes atuais".**
+>    - Tipo "Somente arquivo".
+>    - O identificador é a coluna **Nome**: é aceito só neste caso, porque os pacientes atuais não têm número.
+>    - Use **Importar arquivo** → **Ver prévia** → **Confirmar**, e decida os nomes repetidos na **Revisão**.
+>    - Depois da importação, a fonte se encerra sozinha.
+> 2. **"Nova: robô dos pacientes novos (Nº Atendimento)".**
+>    - O identificador é a coluna **Nº Atendimento**.
+>    - Em "Pacientes atuais (já importados)", escolha a fonte do passo 1.
+>    - Siga os passos abaixo com esta fonte.
 
 1. No sistema, abra **CIA CARE → CIA SYNC · Planilha → Configuração**. É preciso ter o perfil de coordenação.
 2. Preencha os campos:

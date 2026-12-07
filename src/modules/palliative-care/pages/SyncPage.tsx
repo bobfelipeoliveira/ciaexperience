@@ -46,7 +46,6 @@ export default function SyncPage() {
 
   if (error) return <ErrorBox error={error} onRetry={() => void reload()} />;
   if (!sources) return <PageLoading />;
-  const src = sources[0];
   const last = runs[0];
 
   async function manual(s: SyncSource, dry: boolean) {
@@ -107,7 +106,7 @@ export default function SyncPage() {
       {tab === 'importar' && <ImportTab sources={sources} onDone={() => { void reload(); setTab('historico'); }} />}
       {tab === 'revisao' && <ReviewTab changes={pending} onChanged={() => void reload()} />}
       {tab === 'historico' && <HistoryTab runs={runs} sources={sources} canAdmin={canAdmin} onChanged={() => void reload()} />}
-      {tab === 'config' && canAdmin && <ConfigTab source={src} onSaved={() => void reload()} />}
+      {tab === 'config' && canAdmin && <ConfigPicker sources={sources} onSaved={() => void reload()} />}
     </div>
   );
 }
@@ -115,6 +114,7 @@ export default function SyncPage() {
 function RunStats({ r }: { r: SyncRun }) {
   const items: [string, number][] = [['Linhas lidas', r.rows_read], ['Identificadas', r.identified], ['Novos cadastros', r.created], ['Atualizados', r.updated],
     ['Sem alteração', r.unchanged], ['Ignorados', r.ignored], ['Duplicidades', r.duplicates], ['Conflitos', r.conflicts], ['Erros', r.errors], ['Ausentes da planilha', r.missing]];
+  if (r.legacy_skipped) items.push(['Pacientes atuais sem nº (atualizados no sistema)', r.legacy_skipped]);
   return <div className="grid grid-stats">{items.map(([l, v]) => <StatCard key={l} label={l} value={v} />)}</div>;
 }
 
@@ -261,15 +261,44 @@ function HistoryTab({ runs, sources, canAdmin, onChanged }: { runs: SyncRun[]; s
 }
 
 /* ------------------------------ Configuração ------------------------------ */
-function ConfigTab({ source, onSaved }: { source?: SyncSource; onSaved: () => void }) {
+/** Duas fontes na transição: importação única dos pacientes atuais + robô dos novos (com Nº Atendimento). */
+const PRESETS: Record<string, Partial<SyncSource>> = {
+  atuais: { name: 'Pacientes atuais da Comissão (importação única)', kind: 'ARQUIVO', header_row: 1, key_columns: [], mapping: {}, frequency_hours: 24, review_updates: true, active: false, one_shot: true },
+  novos: { name: 'Planilha da Comissão (pacientes novos com Nº Atendimento)', kind: 'GOOGLE_SHEETS', header_row: 1, key_columns: [], mapping: {}, frequency_hours: 6, review_updates: true, active: false, one_shot: false },
+};
+function ConfigPicker({ sources, onSaved }: { sources: SyncSource[]; onSaved: () => void }) {
+  const [sel, setSel] = useState<string>(sources[0]?.id ?? 'novo:atuais');
+  const source = sources.find((x) => x.id === sel);
+  const preset = sel.startsWith('novo:') ? PRESETS[sel.slice(5)] : undefined;
+  return (
+    <div className="stack">
+      <AlertBox kind="info" title="Transição combinada com a coordenação">
+        <b>1.</b> Os pacientes <b>atuais</b> (sem Nº Atendimento) entram por uma <b>importação única</b>, com revisão dos nomes repetidos. Depois disso, eles são atualizados <b>no sistema</b>.{' '}
+        <b>2.</b> Os pacientes <b>novos</b> entram na planilha com <b>Nº Atendimento</b>, e o robô os sincroniza por esse número.
+      </AlertBox>
+      <div className="row">
+        <SelectInput label="Fonte" value={sel} onChange={(v) => setSel(v || sel)} options={[
+          ...sources.map((x) => ({ value: x.id, label: `${x.name}${x.stopped_at ? ' (encerrada)' : ''}` })),
+          { value: 'novo:atuais', label: '+ Nova: importação única dos pacientes atuais' },
+          { value: 'novo:novos', label: '+ Nova: robô dos pacientes novos (Nº Atendimento)' },
+        ]} />
+      </div>
+      <ConfigTab key={sel} source={source} preset={preset} sources={sources} onSaved={onSaved} />
+    </div>
+  );
+}
+
+function ConfigTab({ source, preset, sources, onSaved }: { source?: SyncSource; preset?: Partial<SyncSource>; sources: SyncSource[]; onSaved: () => void }) {
   const toast = useToast();
-  const [s, setS] = useState<Partial<SyncSource>>(source ?? { name: 'Planilha da Comissão de Cuidados Paliativos', kind: 'GOOGLE_SHEETS', header_row: 1, key_columns: [], mapping: {}, frequency_hours: 6, review_updates: true, active: false });
+  const [s, setS] = useState<Partial<SyncSource>>(source ?? preset ?? PRESETS.novos);
   const [headers, setHeaders] = useState<string[]>(Object.keys(source?.mapping ?? {}));
   const [stop, setStop] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const mapping = s.mapping ?? {};
   const keys = s.key_columns ?? [];
   const nameOnlyKey = keys.length > 0 && keys.every((k) => mapping[k] === 'full_name');
+  const blockedKey = nameOnlyKey && !s.one_shot;
+  const legacyOptions = sources.filter((x) => x.one_shot && x.id !== s.id);
 
   async function sample(f: File | undefined) {
     if (!f) return;
@@ -299,6 +328,10 @@ function ConfigTab({ source, onSaved }: { source?: SyncSource; onSaved: () => vo
         </>)}
         <TextInput label="Linha dos títulos" type="number" value={s.header_row} onChange={(v) => setS((x) => ({ ...x, header_row: Math.min(50, Math.max(1, Number(v) || 1)) }))} />
       </div>
+      {s.kind === 'ARQUIVO' && <label className="row"><input type="checkbox" checked={!!s.one_shot} onChange={(e) => setS((x) => ({ ...x, one_shot: e.target.checked }))} /> Importação única dos pacientes atuais (encerra sozinha depois de importar)</label>}
+      {!s.one_shot && legacyOptions.length > 0 && <SelectInput label="Pacientes atuais (já importados)" value={s.legacy_source_id ?? ''} onChange={(v) => setS((x) => ({ ...x, legacy_source_id: v || null }))}
+        hint="Linhas sem Nº Atendimento desses pacientes são ignoradas em silêncio. Qualquer outra linha sem número aparece na Revisão."
+        options={[{ value: '', label: 'Nenhuma' }, ...legacyOptions.map((x) => ({ value: x.id, label: x.name }))]} />}
       <label className="row"><input type="checkbox" checked={!!s.review_updates} onChange={(e) => setS((x) => ({ ...x, review_updates: e.target.checked }))} /> Atualizações de pacientes já cadastrados exigem revisão humana antes de aplicar (recomendado no início)</label>
 
       <h3 className="section-title">Mapeamento das colunas</h3>
@@ -316,9 +349,10 @@ function ConfigTab({ source, onSaved }: { source?: SyncSource; onSaved: () => vo
         </tbody></table></div>
       )}
       {keys.length === 0 && <AlertBox kind="warning">Marque a(s) coluna(s) do <b>identificador estável</b> (ex.: nº de atendimento ou carteirinha). Sem isso a sincronização não roda.</AlertBox>}
-      {nameOnlyKey && <AlertBox kind="critical">O identificador não pode ser só o nome: nomes se repetem e mudam. Use um número de atendimento/carteirinha ou combine nome + data de nascimento.</AlertBox>}
+      {nameOnlyKey && s.one_shot && <AlertBox kind="warning" title="Importação única pelo nome">Aceito só nesta importação, porque os pacientes atuais não têm número. Nomes iguais ou parecidos com cadastros existentes vão para a <b>Revisão</b>. Depois da importação, esta fonte se encerra sozinha.</AlertBox>}
+      {blockedKey && <AlertBox kind="critical">O identificador não pode ser só o nome: nomes se repetem e mudam. Use um número de atendimento/carteirinha ou combine nome + data de nascimento.</AlertBox>}
       <div className="row">
-        <button className="btn btn-primary" disabled={!s.name || nameOnlyKey} onClick={() => void save()}>Salvar configuração</button>
+        <button className="btn btn-primary" disabled={!s.name || blockedKey || (!!s.one_shot && s.kind !== 'ARQUIVO')} onClick={() => void save()}>Salvar configuração</button>
         {source && !source.stopped_at && <button className="btn btn-ghost" onClick={() => setStop(true)}>Encerrar definitivamente</button>}
       </div>
       {stop && source && (

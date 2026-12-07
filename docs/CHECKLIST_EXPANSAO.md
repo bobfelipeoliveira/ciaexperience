@@ -24,7 +24,7 @@ Estados: **Não iniciado** · **Em desenvolvimento** · **Aguardando configuraç
 | 6 | Importador flexível (Excel/CSV/colar) com prévia | Em teste | CIA SYNC → Importar arquivo; SQL 40 |
 | 6 | Análise da planilha da Comissão + dicionário de dados | Concluído | Somente estrutura e contagens (`docs/DICIONARIO_DE_DADOS_CIA_CARE.md`) |
 | 6 | Migração 008: frequência, situação, quem indicou, diagnóstico a validar, médicos na equipe | Em teste | SQL 50: 29/29 OK (local); regras confirmadas pela coordenação |
-| 6 | Identificador estável na planilha da Comissão | Bloqueado | A planilha não tem nº de atendimento/carteirinha: aguarda decisão (coluna nova ou importação única) |
+| 6 | Identificador estável na planilha da Comissão | Em teste | Decisão: atuais por importação única; novos com Nº Atendimento (migração 009, SQL 60: 13/13) |
 | 6 | CIA SYNC: motor 3 vias, conflitos, duplicidade, idempotência, trava, reversão | Em teste | SQL 40: 31/31 OK (local) |
 | 6 | CIA SYNC: Edge Function + Supabase Cron 00/06/12/18h | Aguardando configuração | Etapas 4–12 do `docs/MANUAL_CIA_SYNC.md`; não testado contra o Google real |
 | 6 | Migrações 007 e 008 aplicadas no Supabase | Aguardando configuração | Autorizado em 07/12/2026; aplicação feita por você no SQL Editor |

@@ -62,7 +62,21 @@
 
 A regra do projeto é **nunca usar só o nome** para reconhecer um paciente. Na planilha atual, a única coluna que identifica a pessoa é `Nome`, que já tem 6 repetições. A sincronização automática **não pode ser ligada com segurança** neste formato. O sistema recusa uma configuração cujo identificador seja só o nome.
 
-**Opções (decisão da coordenação):**
+**Decisão da coordenação (07/12/2026): opção 1, com transição.** Implementada na migração 009 e testada com dados fictícios (SQL 60: 13/13):
+
+- **Pacientes atuais (117, sem número):**
+  - entram por uma **importação única** (CIA SYNC → Configuração → "Nova: importação única dos pacientes atuais");
+  - os nomes repetidos ou parecidos vão para a **Revisão**;
+  - a fonte se encerra sozinha depois da importação, e esses pacientes passam a ser atualizados **no sistema**.
+- **Pacientes novos:**
+  - a comissão preenche a coluna **"Nº Atendimento"** e, se possível, a **"Data de nascimento"**;
+  - o robô sincroniza somente por esse número.
+- **Linha sem número:**
+  - se for de um paciente atual, é ignorada em silêncio;
+  - se não for, aparece na Revisão pedindo o Nº Atendimento. Nenhum paciente novo some sem aviso.
+- **Paciente atual que ganhar número na planilha:** aparece como duplicidade para **vincular** ao cadastro existente e nunca é duplicado.
+
+**Opções avaliadas:**
 
 1. **Recomendada:** a comissão acrescenta à planilha uma coluna **`Nº Atendimento`** (ou carteirinha/prontuário) e, se possível, **`Data de nascimento`**.
    - O CIA EXPERIENCE continua sem alterar a planilha: quem acrescenta a coluna é a comissão.
