@@ -1,65 +1,76 @@
 # Dicionário de dados: planilha da Comissão → CIA CARE
 
-> **Situação: AGUARDANDO A CÓPIA ANONIMIZADA DA PLANILHA.**
->
-> A planilha original contém dados de saúde de pacientes. Por isso ela **não foi aberta** durante o desenvolvimento: abri-la enviaria dados reais a um serviço externo de IA, o que viola as regras do projeto e a LGPD (art. 11, dados sensíveis).
-> Este documento será preenchido a partir de uma **cópia anonimizada em Excel**, com **os títulos reais** de todas as abas e linhas **fictícias**. Ele **não** contém nem conterá dados de pacientes. Nenhum conteúdo foi inventado.
+> **Origem da análise:** arquivo `.xlsx` enviado em 07/12/2026. Ele tem 2 abas: `Página1` e `Abril `.
+> **Este documento NÃO contém dados de pacientes.**
+> - Registra só a estrutura, contagens e categorias institucionais (nomes de operadoras e rótulos de frequência).
+> - Nomes de pacientes, diagnósticos e nomes de médicos **não foram exibidos nem copiados**.
+> - Desses campos, a análise usou apenas contagens e padrões de formato.
+> - O arquivo **não aparentava estar anonimizado**. Por isso a leitura foi restrita a agregados.
 
-## Como preparar a cópia anonimizada
+## 1. Visão geral
 
-1. Na planilha: **Arquivo → Fazer uma cópia**.
-2. Na cópia, mantenha **todas as abas** e **a linha de títulos exatamente como está**.
-3. Substitua o conteúdo das células por valores fictícios **do mesmo formato**:
-
-| Tipo de dado | Exemplo de valor fictício |
+| Item | Resultado |
 |---|---|
-| Nome | `Paciente Teste 01` |
-| Data | `01/02/1940` |
-| Nº de atendimento | `TESTE-0001` |
-| Telefone | `(21) 90000-0000` |
+| Aba principal | `Página1`: título na linha 1, **9 colunas** (A–I), **117 linhas com dados** (área formatada até a linha 386, o resto está vazio) |
+| Aba `Abril ` | 1 célula preenchida, sem estrutura de tabela. **Ignorar.** |
+| Identificador estável | ❌ **Não existe.** Não há nº de atendimento, prontuário, carteirinha, CPF nem data de nascimento. |
+| Nomes repetidos | 4 repetições exatas. **6** repetições depois de ignorar acentos, maiúsculas e espaços. |
+| Linhas só com o nome | 10 (todas as outras colunas vazias) |
 
-4. **Conserve os padrões reais**, porque são eles que a análise precisa ver:
-   - células vazias;
-   - datas escritas de formas diferentes;
-   - abreviações de operadoras;
-   - status usados;
-   - linhas repetidas de propósito.
-5. Para as colunas de texto livre (evoluções, observações), escreva frases fictícias parecidas no formato. Exemplo: "Visita em 03/12 por Enf. X; família orientada".
-6. **Arquivo → Fazer download → Microsoft Excel (.xlsx)** e envie o arquivo.
+## 2. Mapeamento coluna → sistema
 
-## O que será analisado (por aba)
+| Col. | Título original | Preenchimento | Destino no sistema | Observações |
+|---|---|---|---|---|
+| A | `Nome` | 117/117 | `patients.full_name` | 113 distintos. 5 estão todo em MAIÚSCULAS, 2 têm espaços sobrando e 1 tem mais de 60 caracteres, com texto extra junto do nome. Mediana de 4 palavras e máximo de 18. **Não serve como identificador.** |
+| B | `OPS` | 99/117 | `patients.health_plan` | 13 grafias para 10 operadoras. Padronizar `Assim`/`ASSIM`, `Cassi`/`CASSI` e `Sul América`/`Sul America`. São 18 vazias. |
+| C | `Diagnóstico` | 19/117 | **Registro clínico** na linha do tempo, com validação profissional | 13 valores distintos depois de normalizar. É dado sensível (LGPD art. 11). **Não entra pela sincronização automática de cadastro**: vai para a linha do tempo como registro clínico "aguardando validação". |
+| D | `Frequencia` | 102/117 | **Novo campo** `care_episodes.visit_frequency`, mais o status | Mistura 3 coisas diferentes. Ver a seção 3. |
+| E | `Região` | 101/117 | `patients.neighborhood` | 57 grafias, que viram 52 depois de padronizar. Uma região concentra 12 pacientes. Cidade e UF não informadas (padrão a confirmar: Rio de Janeiro/RJ). |
+| F | `Agendada` | 60/117 | `care_episodes.next_visit_at` | 43 são datas válidas (05/10/2026 a 30/12/2026). **17 são texto livre**, como "dd/mm a dd/mm" ou palavras: essas vão para revisão manual, nunca para uma data presumida. |
+| G | `Quem indicou` | 66/117 | **Novo campo** `care_episodes.referral_source` | 5 valores: Coordenação Médica (40), Amil (16), Sem informação (6), Liminar (2) e Médico(a) de rota (2). São 51 vazias. |
+| H | `Médico Rota` | 75/117 | `care_team_members` (função Médico) | 27 nomes distintos. São profissionais, não usuários do sistema: entram como membro da equipe só com nome e função. |
+| I | `Medico Paliaivista` (sic) | 77/117 | `care_team_members` (função Médico, **referência**) | 6 nomes distintos. |
 
-- quantidade de pacientes (linhas com dados) e quantidade de colunas;
-- **identificador estável** candidato:
-  - nº de atendimento, prontuário ou carteirinha;
-  - unicidade e quantos vazios ele tem;
-  - se nenhum servir sozinho, a combinação nome + data de nascimento;
-- campos obrigatórios ausentes, duplicidades e inconsistências (datas impossíveis, formatos misturados);
-- operadoras, localidades, modalidades e status (valores distintos e padronização);
-- avaliações, evoluções e histórico:
-  - se são colunas (uma por data) ou abas separadas;
-  - como serão levadas à linha do tempo, sempre como registro **a validar**;
-- informações administrativas × assistenciais × clínicas:
-  - o que é clínico fica visível apenas a perfis com acesso clínico.
+## 3. Coluna `Frequencia`: três informações numa só
 
-## Campos de destino disponíveis hoje (sincronização automática)
+| Valor na planilha | Qtde | Significado provável | Destino proposto |
+|---|---|---|---|
+| Mensal | 26 | frequência | `visit_frequency = MENSAL` |
+| Bimestral | 5 | frequência | `BIMESTRAL` |
+| Quinzenal | 2 | frequência | `QUINZENAL` |
+| Trimestral | 2 | frequência | `TRIMESTRAL` |
+| Semanal | 1 | frequência | `SEMANAL` |
+| Avaliar / Avaliação | 39 + 1 | aguardando 1ª avaliação | status ATIVO + pendência "Avaliação inicial" |
+| Demanda | 4 | sem frequência fixa | `visit_frequency = SOB_DEMANDA` |
+| Stand by | 9 | acompanhamento pausado | status **SUSPENSO** (a confirmar) |
+| Hospitalizado / Hospitalização | 5 + 5 | internado no momento | registro "Hospitalização" na linha do tempo, sem data inventada, e status a confirmar |
+| Não Teve Visita | 3 | sem visita realizada | pendência "Agendar visita" |
+| (vazio) | 15 | — | nada é alterado |
 
-| Campo no sistema | Rótulo | Observação |
-|---|---|---|
-| `external_id` | Nº de atendimento / prontuário | melhor candidato a identificador |
-| `full_name` | Nome completo | **nunca** sozinho como identificador |
-| `social_name` | Nome social | |
-| `birth_date` | Data de nascimento | aceita dd/mm/aaaa, aaaa-mm-dd e data do Excel |
-| `health_plan` | Operadora / convênio | |
-| `care_modality` | Modalidade assistencial | |
-| `address_raw` | Endereço | não é enviado a serviços de mapa |
-| `neighborhood` / `city` / `state` / `cep` | Bairro, cidade, UF, CEP | |
-| `ignorar` | Não importar | colunas sem destino ou sensíveis demais |
+**Esta tabela é uma proposta.** A interpretação de "Stand by", "Avaliar" e "Hospitalizado" precisa ser confirmada pela coordenação antes da importação.
 
-Colunas de evolução, avaliação, visita e pendência **não** entram pela sincronização automática de cadastro. Depois da análise, elas serão importadas para a linha do tempo pelo **Bloco Inteligente**, com revisão humana, ou por um importador específico, que só será construído depois da análise.
+## 4. Problema principal: não há identificador estável
 
-## Mapeamento coluna → campo (a preencher após a análise)
+A regra do projeto é **nunca usar só o nome** para reconhecer um paciente. Na planilha atual, a única coluna que identifica a pessoa é `Nome`, que já tem 6 repetições. A sincronização automática **não pode ser ligada com segurança** neste formato. O sistema recusa uma configuração cujo identificador seja só o nome.
 
-| Aba | Coluna original | Campo no sistema | Tipo | Vazios | Valores distintos / padrão | Sensível? | Decisão |
-|---|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — | aguardando cópia anonimizada |
+**Opções (decisão da coordenação):**
+
+1. **Recomendada:** a comissão acrescenta à planilha uma coluna **`Nº Atendimento`** (ou carteirinha/prontuário) e, se possível, **`Data de nascimento`**.
+   - O CIA EXPERIENCE continua sem alterar a planilha: quem acrescenta a coluna é a comissão.
+   - Com isso, a sincronização automática pode ser ligada.
+2. **Importação única com revisão:**
+   - Os 117 cadastros entram uma vez, pela tela **CIA SYNC → Importar arquivo**.
+   - As 6 repetições de nome vão para a **revisão de duplicidade**, para decisão humana.
+   - Depois disso o **sistema passa a ser a fonte oficial**, e a planilha é encerrada (etapa 18 do manual).
+   - Neste caso o robô de 6 em 6 horas não é usado.
+3. Identificador composto de Nome + Operadora: **não recomendado**. Ele continua dependente do nome e quebra quando a operadora muda.
+
+## 5. Ajustes necessários no sistema (migração 008, depois da decisão)
+
+- `care_episodes.visit_frequency`: SEMANAL, QUINZENAL, MENSAL, BIMESTRAL, TRIMESTRAL ou SOB_DEMANDA.
+- `care_episodes.referral_source`: quem indicou.
+- Padronização de operadoras na importação: maiúsculas, acentos e sinônimos.
+- Na importação:
+  - `Médico Rota` e `Medico Paliaivista` entram na equipe;
+  - `Diagnóstico` entra na linha do tempo como registro clínico a validar;
+  - `Agendada` em texto livre vai para revisão.
