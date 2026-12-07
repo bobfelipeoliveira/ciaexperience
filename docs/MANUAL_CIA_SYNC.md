@@ -113,7 +113,7 @@ Planilha Google (privada) ──leitura──> Robô "cia-sync" (Supabase Edge F
 
 ## Etapas 7, 8 e 9: Criar as tabelas, rodar o SQL e criar as políticas RLS
 
-As três etapas estão num único arquivo: **`supabase/migrations/007_cia_sync_smart_care.sql`**. Ele cria as tabelas do CIA SYNC, os novos campos e categorias, o perfil "Referência do Programa", as funções de sincronização e **todas as políticas RLS**. Ele também é **idempotente**: pode ser executado de novo sem duplicar nada.
+As três etapas estão em dois arquivos, aplicados **nesta ordem**: **`supabase/migrations/007_cia_sync_smart_care.sql`** e depois **`supabase/migrations/008_cia_care_campos_planilha_comissao.sql`** (campos da planilha da Comissão: frequência, situação, quem indicou, diagnóstico como registro a validar e médicos na equipe). Se um dia a 007 for executada de novo, execute a 008 logo em seguida. Ele cria as tabelas do CIA SYNC, os novos campos e categorias, o perfil "Referência do Programa", as funções de sincronização e **todas as políticas RLS**. Ele também é **idempotente**: pode ser executado de novo sem duplicar nada.
 
 > **Pré-requisitos:**
 > - a migration 006 já foi aplicada (já foi);
@@ -124,6 +124,7 @@ As três etapas estão num único arquivo: **`supabase/migrations/007_cia_sync_s
 1. No GitHub, abra o arquivo `supabase/migrations/007_cia_sync_smart_care.sql`, clique em **Raw**, selecione tudo (Ctrl+A) e copie (Ctrl+C).
 2. No Supabase, abra **SQL Editor → New query** ⚠️, cole o conteúdo (Ctrl+V) e clique em **Run**.
 3. **Resultado esperado:** "Success. No rows returned".
+   Repita os passos 1 a 3 com o arquivo `008_cia_care_campos_planilha_comissao.sql`. O resultado esperado é o mesmo.
 4. **Como testar (etapa 9, RLS):** numa nova consulta, cole o SQL abaixo e clique em **Run**.
 
 ```sql

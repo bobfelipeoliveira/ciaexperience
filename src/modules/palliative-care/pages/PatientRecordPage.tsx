@@ -7,7 +7,7 @@ import { formatPhone } from '../../../core/lib/text';
 import { useAuth } from '../../../core/auth/AuthProvider';
 import PatientDocuments from '../components/PatientDocuments';
 import { addEvent, addTeamMember, loadValidations, validateEvent, closeEpisode, loadPatient, loadStaff, saveContact, saveTask, setTeamMemberActive, updateEpisode, type CareContact } from '../services/care';
-import { CLINICAL_BY_DEFAULT, CLOSURE_REASONS, CONSENT, EPISODE_STATUS, EVENT_CATEGORY, TASK_CATEGORY, TASK_STATUS, TEAM_ROLES, ageFrom, OPEN_TASK } from '../domain/labels';
+import { CARE_SITUATION, VISIT_FREQUENCY, CLINICAL_BY_DEFAULT, CLOSURE_REASONS, CONSENT, EPISODE_STATUS, EVENT_CATEGORY, TASK_CATEGORY, TASK_STATUS, TEAM_ROLES, ageFrom, OPEN_TASK } from '../domain/labels';
 import { TaskEditor } from './TasksPage';
 
 type Tab = 'resumo' | 'linha' | 'avaliacoes' | 'plano' | 'equipe' | 'familia' | 'pendencias' | 'documentos' | 'operadora' | 'comunicacao';
@@ -73,6 +73,8 @@ function Summary({ d, ep, cap, run }: { d: Data; ep: Data['episodes'][number] | 
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState(''); const [notes, setNotes] = useState('');
   const [visit, setVisit] = useState(ep?.next_visit_at ?? '');
+  const [sit, setSit] = useState(ep?.care_situation ?? '');
+  const [freq, setFreq] = useState(ep?.visit_frequency ?? '');
   const lastEvents = d.events.slice(0, 5);
   return (
     <div className="grid grid-2">
@@ -81,7 +83,25 @@ function Summary({ d, ep, cap, run }: { d: Data; ep: Data['episodes'][number] | 
         {ep ? (<>
           <div className="row"><Badge tone={EPISODE_STATUS[ep.status].tone}>{EPISODE_STATUS[ep.status].label}</Badge><span className="muted small">desde {fmtDate(ep.included_at)}</span></div>
           {ep.inclusion_reason && <p className="small">{ep.inclusion_reason}</p>}
+          <div className="kv"><span>Situação</span><b>{ep.care_situation ? <Badge tone={CARE_SITUATION[ep.care_situation]?.tone ?? 'b-neutral'}>{CARE_SITUATION[ep.care_situation]?.label ?? ep.care_situation}</Badge> : 'não informada'}</b></div>
+          <div className="kv"><span>Frequência de visitas</span><b>{ep.visit_frequency ? VISIT_FREQUENCY[ep.visit_frequency] ?? ep.visit_frequency : 'não definida'}</b></div>
           <div className="kv"><span>Próxima visita</span><b>{ep.next_visit_at ? fmtDate(ep.next_visit_at) : 'sem data'}</b></div>
+          {ep.referral_source && <div className="kv"><span>Quem indicou</span><b>{ep.referral_source}</b></div>}
+          {ep.status !== 'ENCERRADO' && cap('care.edit') && (
+            <div className="row">
+              <select className="select" aria-label="Situação" value={sit} onChange={(e) => setSit(e.target.value)} style={{ maxWidth: 260 }}>
+                <option value="">Situação não informada</option>
+                {Object.entries(CARE_SITUATION).map(([v, o]) => <option key={v} value={v}>{o.label}</option>)}
+              </select>
+              <select className="select" aria-label="Frequência de visitas" value={freq} onChange={(e) => setFreq(e.target.value)} style={{ maxWidth: 200 }}>
+                <option value="">Frequência não definida</option>
+                {Object.entries(VISIT_FREQUENCY).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+              <button className="btn btn-secondary btn-sm" disabled={sit === (ep.care_situation ?? '') && freq === (ep.visit_frequency ?? '')}
+                onClick={() => void run(() => updateEpisode(ep.id, { care_situation: sit || null, visit_frequency: freq || null }), 'Situação atualizada.')}>Salvar situação</button>
+            </div>
+          )}
+          {sit && sit !== (ep.care_situation ?? '') && CARE_SITUATION[sit]?.action && <p className="muted small">Ao salvar: {CARE_SITUATION[sit].action}.</p>}
           {ep.status !== 'ENCERRADO' && cap('care.edit') && (
             <div className="row">
               <input className="input" type="date" value={visit} onChange={(e) => setVisit(e.target.value)} aria-label="Próxima visita" style={{ maxWidth: 200 }} />

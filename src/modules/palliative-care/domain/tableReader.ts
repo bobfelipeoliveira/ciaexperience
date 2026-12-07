@@ -74,6 +74,14 @@ export async function readWorkbook(file: File, headerRow = 1): Promise<Table[]> 
 
 /** Sugestão de campo por nome de coluna (o usuário sempre confirma). */
 const SYN: [string, RegExp][] = [
+  ['medico_paliativista', /palia/], // inclui a grafia da planilha: "Paliaivista"
+  ['medico_rota', /medico.*rota|rota.*medico/],
+  ['diagnostico', /^(diagnostico|diagnosticos|cid)$/],
+  ['frequencia_situacao', /^(frequencia|frequencia de visita|frequencia visitas)$/],
+  ['next_visit_at', /^(agendada|agendado|proxima visita|data agendada|agendamento)$/],
+  ['referral_source', /(quem indicou|indicacao|indicado por)/],
+  ['health_plan', /^(ops|operadora)$/],
+  ['neighborhood', /^(regiao|bairro)$/],
   ['full_name', /^(nome|paciente|nome do paciente|nome completo|beneficiario)$/],
   ['social_name', /nome social/],
   ['birth_date', /(nascimento|data de nasc|dn|dt nasc)/],

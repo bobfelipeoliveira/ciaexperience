@@ -13,7 +13,11 @@ import { readWorkbook, parseDelimited, suggestField, type Table } from '../domai
 type Tab = 'painel' | 'importar' | 'revisao' | 'historico' | 'config';
 const FIELD_LABEL: Record<string, string> = {
   ignorar: 'Não importar', full_name: 'Nome completo', social_name: 'Nome social', birth_date: 'Data de nascimento', external_id: 'Nº de atendimento / prontuário',
-  health_plan: 'Operadora / convênio', care_modality: 'Modalidade assistencial', address_raw: 'Endereço', neighborhood: 'Bairro', city: 'Cidade', state: 'UF', cep: 'CEP',
+  health_plan: 'Operadora / convênio', care_modality: 'Modalidade assistencial', address_raw: 'Endereço', neighborhood: 'Bairro / região', city: 'Cidade', state: 'UF', cep: 'CEP',
+  next_visit_at: 'Próxima visita (agendada)', referral_source: 'Quem indicou',
+  frequencia_situacao: 'Frequência / situação (regras da Comissão)',
+  diagnostico: 'Diagnóstico → registro clínico a validar', medico_rota: 'Médico de rota → equipe', medico_paliativista: 'Médico paliativista → equipe (referência)',
+  visit_frequency: 'Frequência de visitas', care_situation: 'Situação do acompanhamento',
 };
 const KIND: Record<string, [string, string]> = {
   NOVO: ['Novo cadastro', 'b-ok'], ATUALIZADO: ['Atualização', 'b-info'], IGNORADO: ['Ignorado', 'b-neutral'], DUPLICIDADE: ['Duplicidade', 'b-warn'],

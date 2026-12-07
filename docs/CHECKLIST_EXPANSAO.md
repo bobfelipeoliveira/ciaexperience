@@ -22,10 +22,12 @@ Estados: **Não iniciado** · **Em desenvolvimento** · **Aguardando configuraç
 | 5 | CIA SMART CARE: Bloco Inteligente (regras, sem IA paga) | Em teste | `tests/smartCare.test.ts` 7/7 + tela com texto fictício |
 | 5 | Validação de registros clínicos por profissional habilitado | Em teste | SQL 40 + tela (botão só para quem tem care.validate_clinical) |
 | 6 | Importador flexível (Excel/CSV/colar) com prévia | Em teste | CIA SYNC → Importar arquivo; SQL 40 |
-| 6 | Análise da planilha da Comissão + dicionário de dados | Bloqueado | Aguarda cópia ANONIMIZADA (.xlsx); a original não foi aberta |
+| 6 | Análise da planilha da Comissão + dicionário de dados | Concluído | Somente estrutura e contagens (`docs/DICIONARIO_DE_DADOS_CIA_CARE.md`) |
+| 6 | Migração 008: frequência, situação, quem indicou, diagnóstico a validar, médicos na equipe | Em teste | SQL 50: 29/29 OK (local); regras confirmadas pela coordenação |
+| 6 | Identificador estável na planilha da Comissão | Bloqueado | A planilha não tem nº de atendimento/carteirinha: aguarda decisão (coluna nova ou importação única) |
 | 6 | CIA SYNC: motor 3 vias, conflitos, duplicidade, idempotência, trava, reversão | Em teste | SQL 40: 31/31 OK (local) |
 | 6 | CIA SYNC: Edge Function + Supabase Cron 00/06/12/18h | Aguardando configuração | Etapas 4–12 do `docs/MANUAL_CIA_SYNC.md`; não testado contra o Google real |
-| 6 | Migração 007 aplicada no Supabase | Aguardando configuração | Depende da sua autorização |
+| 6 | Migrações 007 e 008 aplicadas no Supabase | Aguardando configuração | Autorizado em 07/12/2026; aplicação feita por você no SQL Editor |
 | 6 | Perfil "Referência do Programa" (Helda) | Em teste | SQL 40; login real aguarda o e-mail institucional |
 | 6 | Reversão segura de lote | Em teste | SQL 30 |
 | 7 | 160 pacientes fictícios | Em teste | `supabase/demo/seed_demo_160_pacientes_ficticios.sql` testado localmente |

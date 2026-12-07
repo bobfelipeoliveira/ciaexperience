@@ -46,6 +46,18 @@ export const EVENT_CATEGORY: Record<string, string> = {
 /** Categorias cujo registro é, por padrão, clínico (visível só a quem tem care.view_clinical) */
 export const CLINICAL_BY_DEFAULT = new Set(['AVALIACAO', 'INTERCORRENCIA', 'HOSPITALIZACAO', 'PLANO_DE_CUIDADO', 'EVOLUCAO']);
 
+/** Situação operacional do acompanhamento (regras da Comissão, 07/12/2026) */
+export const CARE_SITUATION: Record<string, { label: string; tone: string; action?: string }> = {
+  EM_ACOMPANHAMENTO: { label: 'Em acompanhamento', tone: 'b-ok' },
+  AGUARDANDO_AGENDAMENTO: { label: 'Aguardando agendamento', tone: 'b-warn', action: 'Cria a pendência “Agendar visita”' },
+  AGUARDANDO_AVALIACAO_MEDICA: { label: 'Aguardando avaliação médica', tone: 'b-warn', action: 'Cria a pendência “Agendar avaliação médica”' },
+  INTERNADO: { label: 'Internado', tone: 'b-crit', action: 'Registra a internação na linha do tempo (sem data presumida)' },
+  VERIFICAR_AUSENCIA_VISITA: { label: 'Verificar ausência de visita', tone: 'b-warn', action: 'Cria a pendência “Verificar por que não houve visita”' },
+};
+export const VISIT_FREQUENCY: Record<string, string> = {
+  SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal', BIMESTRAL: 'Bimestral', TRIMESTRAL: 'Trimestral', SOB_DEMANDA: 'Sob demanda',
+};
+
 export const TEAM_ROLES: Record<string, string> = {
   MEDICO: 'Médico(a)', ENFERMEIRO: 'Enfermeiro(a)', TECNICO_ENFERMAGEM: 'Técnico(a) de enfermagem', FISIOTERAPEUTA: 'Fisioterapeuta',
   PSICOLOGO: 'Psicólogo(a)', NUTRICIONISTA: 'Nutricionista', ASSISTENTE_SOCIAL: 'Assistente social', FONOAUDIOLOGO: 'Fonoaudiólogo(a)', OUTRO: 'Outro',

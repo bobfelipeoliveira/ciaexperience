@@ -14,6 +14,7 @@ export interface Episode {
   id: string; patient_id: string; status: EpisodeStatus; included_at: string; inclusion_reason: string | null;
   care_goals: string | null; goals_validated_name: string | null; goals_validated_at: string | null;
   last_visit_at: string | null; next_visit_at: string | null; closed_at: string | null; closure_reason: string | null; closure_notes: string | null;
+  visit_frequency?: string | null; care_situation?: string | null; referral_source?: string | null;
 }
 export interface PatientRow extends Patient { episode: Episode | null; open_tasks: number; overdue_tasks: number }
 export interface CareEvent {

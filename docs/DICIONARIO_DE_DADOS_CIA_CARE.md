@@ -47,7 +47,16 @@
 | Não Teve Visita | 3 | sem visita realizada | pendência "Agendar visita" |
 | (vazio) | 15 | — | nada é alterado |
 
-**Esta tabela é uma proposta.** A interpretação de "Stand by", "Avaliar" e "Hospitalizado" precisa ser confirmada pela coordenação antes da importação.
+**Regras confirmadas pela coordenação em 07/12/2026** e implementadas na migração 008:
+
+| Valor | Significado confirmado | O que o sistema faz |
+|---|---|---|
+| Stand by | aguardando agendamento | situação "Aguardando agendamento" + pendência "Agendar visita" |
+| Avaliar / Avaliação | aguardando avaliação médica | situação "Aguardando avaliação médica" + pendência "Agendar avaliação médica" |
+| Hospitalizado / Hospitalização | paciente internou | situação "Internado" + registro de internação na linha do tempo (a data da internação **não** é presumida) |
+| Não Teve Visita | verificar o motivo | situação "Verificar ausência de visita" + pendência "Verificar por que não houve visita" |
+| Semanal … Trimestral, Demanda | frequência de visitas | frequência + situação "Em acompanhamento" |
+| outro valor | — | não altera nada; aparece como erro para revisão manual |
 
 ## 4. Problema principal: não há identificador estável
 
@@ -65,7 +74,7 @@ A regra do projeto é **nunca usar só o nome** para reconhecer um paciente. Na 
    - Neste caso o robô de 6 em 6 horas não é usado.
 3. Identificador composto de Nome + Operadora: **não recomendado**. Ele continua dependente do nome e quebra quando a operadora muda.
 
-## 5. Ajustes necessários no sistema (migração 008, depois da decisão)
+## 5. Ajustes no sistema (migração 008: implementados e testados com dados fictícios, SQL 50: 29/29)
 
 - `care_episodes.visit_frequency`: SEMANAL, QUINZENAL, MENSAL, BIMESTRAL, TRIMESTRAL ou SOB_DEMANDA.
 - `care_episodes.referral_source`: quem indicou.
