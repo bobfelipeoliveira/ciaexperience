@@ -31,11 +31,11 @@ Estados: **Não iniciado** · **Em desenvolvimento** · **Aguardando configuraç
 | 6 | Perfil "Referência do Programa" (Helda) | Em teste | SQL 40; login real aguarda o e-mail institucional |
 | 6 | Reversão segura de lote | Em teste | SQL 30 |
 | 7 | 160 pacientes fictícios | Em teste | `supabase/demo/seed_demo_160_pacientes_ficticios.sql` testado localmente |
-| 8 | CIA CONNECT: webhook de recebimento (etapa 1) | ✅ Validado no projeto de TESTES em 15/12/2026: verificação da Meta aprovada ("Configurar webhooks" concluído) e 1 entrega assinada registrada (connect_wa_status_check) | docs/MANUAL_WHATSAPP_WEBHOOK.md · migração 010 · função whatsapp-webhook |
-| 8 | CIA CONNECT: caixa de mensagens + resposta manual (etapa 2) | Implementado e testado localmente (SQL 39 verificações, Node, Deno, navegador); aguardando aplicação em produção | docs/MANUAL_CIA_CONNECT_PRODUCAO.md · migração 011 · função whatsapp-send · tela Conversas |
-| 8 | CIA CONNECT: migração do número oficial | Decidido: excluir a conta do app e registrar na API | Somente após a etapa 2 validada em produção (Parte 8 do manual) |
-| 8 | Fatos oficiais de preço/coexistência do WhatsApp | Bloqueado | Documentação da Meta inacessível neste ambiente; conferir na fonte oficial |
-| 8 | Modo produção do WhatsApp | Bloqueado | Exige aprovação institucional |
+| 8 | CIA CONNECT: webhook de recebimento (etapa 1) | ✅ Validado em TESTES e em PRODUÇÃO (15/12/2026): mensagem real recebida do número corporativo, assinatura conferida e registrada (connect_wa_webhook_log, campo messages) | docs/MANUAL_WHATSAPP_WEBHOOK.md · migração 010 · função whatsapp-webhook |
+| 8 | CIA CONNECT: caixa de mensagens + resposta manual (etapa 2) | ✅ Validado em PRODUÇÃO (15/12/2026): mensagem real exibida em Conversas; resposta manual "Aceita pela Meta" e confirmada no celular de destino; tentativas com falha registradas na auditoria | docs/MANUAL_CIA_CONNECT_PRODUCAO.md · migração 011 · função whatsapp-send · tela Conversas |
+| 8 | CIA CONNECT: migração do número oficial | ✅ Concluída: +55 21 99627-7565 na Cloud API (CONNECTED/CLOUD_API/VERIFIED); usuário do sistema cia-connect com app, conta do WhatsApp e conta de mensagens | Pendências: 2FA obrigatório no portfólio, troca do verify token, nome de exibição em análise, verificação da empresa (opcional) |
+| 8 | Fatos oficiais de preço/coexistência do WhatsApp | ✅ Conferidos na documentação oficial (15/12/2026): 1.000 mensagens de serviço gratuitas/mês por número; sem forma de pagamento, conversas iniciadas pela empresa ficam bloqueadas (erro 141006) | Limite interno: 900 respostas/mês |
+| 8 | Modo produção do WhatsApp | ✅ App publicado (Live) em 15/12/2026, com aprovação institucional informada; Política de Privacidade e Termos publicados | privacidade.html · termos.html |
 | 9 | Controle financeiro (orçamento, alertas 50/80/100%, simulador) | Não iniciado | |
 | 10 | CIA ROUTES (visitas) | Não iniciado | Reaproveitará o roteirizador do CIA LAB |
 | 11 | Central da Comissão | Não iniciado | |
