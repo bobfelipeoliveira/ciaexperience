@@ -129,8 +129,8 @@ São dois segredos:
 ### C3. Cadastrar os segredos no Supabase (projeto de TESTES)
 
 1. Confira: projeto **cia-experience-testes**.
-2. Menu da esquerda: **Edge Functions** → ⚠️ **Secrets** (a documentação chama a página de
-   "Edge Function Secrets").
+2. Menu da esquerda: **Edge Functions** → **Secrets** (página "Edge Function Secrets"; campos
+   **Name** e **Value**, botões **Add another** e **Save** — confirmado no painel em 15/12/2026).
 3. Adicione os dois segredos, com os nomes **exatamente** assim (maiúsculas e sublinhado):
    - Nome `WHATSAPP_VERIFY_TOKEN` → valor: o token do passo C1.
    - Nome `WHATSAPP_APP_SECRET` → valor: o App Secret do passo C2.
@@ -159,9 +159,10 @@ A Meta não tem (nem deve ter) o login do Supabase, então o Supabase não pode 
 A proteção é feita pela própria função, que **recusa tudo que não tiver a assinatura da Meta**.
 
 1. Na lista de Edge Functions, clique em **whatsapp-webhook**.
-2. ⚠️ Procure a área de configurações/detalhes da função e a opção sobre **verificação de JWT**
-   (em inglês, algo como "Verify JWT" ou "Enforce JWT verification"). **Desligue** e salve.
-   - Se não encontrar, **pare e me envie um print dessa tela**. Não altere outras opções.
+2. Abra a aba **Settings**. Em **Function configuration**, desligue a chave
+   **Verify JWT with legacy secret** (fica cinza) e clique em **Save changes**.
+   (Confirmado no painel em 15/12/2026.)
+   - Não altere o nome nem outras opções.
    - Não desligue o JWT de nenhuma outra função.
    - (Para quem usa a linha de comando: o arquivo `supabase/config.toml` já declara
      `verify_jwt = false` apenas para `whatsapp-webhook`.)
