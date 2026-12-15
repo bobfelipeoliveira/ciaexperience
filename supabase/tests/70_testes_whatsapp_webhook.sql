@@ -6,6 +6,12 @@
 create or replace function pg_temp.expect_fail(sql text, label text) returns void language plpgsql as $$
 begin execute sql; raise notice 'FALHOU (deveria bloquear): %', label;
 exception when others then raise notice 'OK bloqueado: % -> %', label, left(sqlerrm, 90); end $$;
+-- sem permissão: aceita erro de privilégio OU zero linhas visíveis (RLS da 011)
+create or replace function pg_temp.expect_none(sql text, label text) returns void language plpgsql as $$
+declare n bigint;
+begin execute sql into n;
+  if n = 0 then raise notice 'OK nada visível: %', label; else raise notice 'FALHOU (vê % linhas): %', n, label; end if;
+exception when insufficient_privilege then raise notice 'OK bloqueado: % -> %', label, left(sqlerrm, 90); end $$;
 create or replace function pg_temp.check(ok boolean, label text) returns void language plpgsql as $$
 begin if coalesce(ok, false) then raise notice 'OK: %', label; else raise notice 'FALHOU: %', label; end if; end $$;
 
@@ -80,15 +86,15 @@ select pg_temp.expect_fail($$select public.connect_wa_ingest('[]'::jsonb)$$, 'pa
 
 -- 5) Usuários do site NÃO leem, NÃO gravam e NÃO executam as funções
 set role authenticated;
-select pg_temp.expect_fail('select count(*) from public.connect_wa_messages', 'authenticated lê mensagens');
-select pg_temp.expect_fail('select count(*) from public.connect_wa_statuses', 'authenticated lê status');
+select pg_temp.expect_none('select count(*) from public.connect_wa_messages', 'authenticated sem permissão lê mensagens');
+select pg_temp.expect_none('select count(*) from public.connect_wa_statuses', 'authenticated sem permissão lê status');
 select pg_temp.expect_fail('select count(*) from public.connect_wa_webhook_log', 'authenticated lê log');
 select pg_temp.expect_fail($$insert into public.connect_wa_messages (wamid, from_wa_id, msg_type) values ('wamid.T70-z','1','text')$$, 'authenticated grava mensagem');
 select pg_temp.expect_fail($$select public.connect_wa_ingest('{"object":"whatsapp_business_account"}'::jsonb)$$, 'authenticated executa ingest');
 select pg_temp.expect_fail('select * from public.connect_wa_status_check()', 'authenticated executa conferência');
 reset role;
 set role anon;
-select pg_temp.expect_fail('select count(*) from public.connect_wa_messages', 'anon lê mensagens');
+select pg_temp.expect_none('select count(*) from public.connect_wa_messages', 'anon lê mensagens');
 select pg_temp.expect_fail($$select public.connect_wa_ingest('{"object":"whatsapp_business_account"}'::jsonb)$$, 'anon executa ingest');
 select pg_temp.expect_fail('select * from public.connect_wa_status_check()', 'anon executa conferência');
 reset role;
@@ -96,7 +102,8 @@ reset role;
 -- 6) RLS ligada e conferência (somente contagens) para o SQL Editor
 select pg_temp.check((select bool_and(relrowsecurity) from pg_class where oid in
   ('public.connect_wa_messages'::regclass, 'public.connect_wa_statuses'::regclass, 'public.connect_wa_webhook_log'::regclass)), 'RLS ligada nas 3 tabelas');
-select pg_temp.check((select count(*) from pg_policies where tablename like 'connect_wa_%') = 0, 'nenhuma política aberta');
+select pg_temp.check(not exists (select 1 from pg_policies where tablename like 'connect_wa_%'
+  and (cmd <> 'SELECT' or coalesce(qual, '') not like '%has_cap%')), 'nenhuma política aberta (só leitura com permissão do CIA CONNECT)');
 select pg_temp.check((select valor::int from public.connect_wa_status_check() where item = 'mensagens registradas') >= 2, 'conferência por contagens');
 
 -- limpeza dos dados fictícios

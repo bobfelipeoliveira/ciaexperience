@@ -2,8 +2,9 @@
 import type { PlatformModule } from '../core/modules';
 import { urineCollectionModule } from './urine-collection';
 import { palliativeCareModule } from './palliative-care';
+import { communicationModule } from './communication';
 
-export const MODULES: PlatformModule[] = [urineCollectionModule, palliativeCareModule];
+export const MODULES: PlatformModule[] = [urineCollectionModule, palliativeCareModule, communicationModule];
 
 /** Módulos planejados (aparecem na central de serviços como "em preparação"). */
 export const PLANNED_MODULES: { key: string; brand: string; tagline: string; icon: import('../core/components/Icon').IconName }[] = [

@@ -130,7 +130,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const primaryRoleLabel = isAdmin ? 'Administrador(a) técnico(a)'
       : careRole ? careLabel[careRole.role]
       : roles.some((r) => r.role === 'coordenacao') ? 'Coordenação'
-      : roles.some((r) => r.role === 'tecnica') ? 'Técnica de enfermagem' : 'Sem perfil';
+      : roles.some((r) => r.role === 'tecnica') ? 'Técnica de enfermagem'
+      : roles.some((r) => r.module_key === 'communication') ? 'CIA CONNECT' : 'Sem perfil';
     return {
       ready, session, access, accessError, recoveryMode, clearRecovery: () => setRecoveryMode(false),
       refreshAccess: () => loadAccess(session), signOut, isAdmin, hasRole, hasCap, environment, primaryRoleLabel,

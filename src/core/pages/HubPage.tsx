@@ -44,7 +44,7 @@ export default function HubPage({ modules }: { modules: PlatformModule[] }) {
       <section>
         <h2 className="section-title">Em preparação</h2>
         <div className="hub-grid">
-          {PLANNED_MODULES.map((m) => (
+          {PLANNED_MODULES.filter((p) => !modules.some((m) => m.key === p.key)).map((m) => (
             <div key={m.key} className="hub-card soon" aria-disabled="true">
               <span className="hub-icon"><Icon name={m.icon} /></span>
               <h3>{m.brand}</h3><p>{m.tagline}</p>

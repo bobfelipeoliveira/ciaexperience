@@ -32,7 +32,8 @@ Estados: **Não iniciado** · **Em desenvolvimento** · **Aguardando configuraç
 | 6 | Reversão segura de lote | Em teste | SQL 30 |
 | 7 | 160 pacientes fictícios | Em teste | `supabase/demo/seed_demo_160_pacientes_ficticios.sql` testado localmente |
 | 8 | CIA CONNECT: webhook de recebimento (etapa 1) | ✅ Validado no projeto de TESTES em 15/12/2026: verificação da Meta aprovada ("Configurar webhooks" concluído) e 1 entrega assinada registrada (connect_wa_status_check) | docs/MANUAL_WHATSAPP_WEBHOOK.md · migração 010 · função whatsapp-webhook |
-| 8 | CIA CONNECT: envio, fila, tela | Não iniciado | Depende de autorização (custos) |
+| 8 | CIA CONNECT: caixa de mensagens + resposta manual (etapa 2) | Implementado e testado localmente (SQL 39 verificações, Node, Deno, navegador); aguardando aplicação em produção | docs/MANUAL_CIA_CONNECT_PRODUCAO.md · migração 011 · função whatsapp-send · tela Conversas |
+| 8 | CIA CONNECT: migração do número oficial | Decidido: excluir a conta do app e registrar na API | Somente após a etapa 2 validada em produção (Parte 8 do manual) |
 | 8 | Fatos oficiais de preço/coexistência do WhatsApp | Bloqueado | Documentação da Meta inacessível neste ambiente; conferir na fonte oficial |
 | 8 | Modo produção do WhatsApp | Bloqueado | Exige aprovação institucional |
 | 9 | Controle financeiro (orçamento, alertas 50/80/100%, simulador) | Não iniciado | |
