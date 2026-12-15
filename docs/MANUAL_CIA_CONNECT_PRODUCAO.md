@@ -170,3 +170,19 @@ institucional e do jurídico antes de ser publicado.
 | "A janela de 24 horas está fechada" | Passaram 24 h da última mensagem do contato | Aguarde o contato escrever |
 | "Limite mensal de respostas atingido" | Passou de 900 no mês | Decisão de custo: fale comigo |
 | Conversas não aparecem | Pessoa sem perfil, ou Meta ainda apontando para o projeto de testes | Partes 5 e 6 |
+| Mensagens reais com 2 tiques, mas nada chega (nem nos Logs) | App "Não publicado", conta do WhatsApp sem inscrição no app, ou app sem autorização de **mensagens** na conta | Roteiro de diagnóstico abaixo |
+
+## Roteiro de diagnóstico: "a mensagem chega na Meta, mas não no CIA Experience"
+Validado em 15/12/2026 com o número corporativo. Tudo é feito no **Explorador da Graph API** (developers.facebook.com/tools/explorer), app **CIA Experience**, com token gerado na hora. Nunca cole o token no chat e cubra o campo em prints.
+
+1. **App publicado?** Painel do app → menu à esquerda → **Publicar** deve mostrar "Publicado". Exige URLs de Privacidade/Termos/Exclusão, ícone e categoria (Configurações do app → Básico).
+2. **Contagem no banco** (SQL Editor da produção): `select * from public.connect_wa_status_check();` e
+   `select received_at, fields, messages from public.connect_wa_webhook_log order by id desc limit 5;` (só contagens e nomes de campos, sem conteúdo).
+3. **Saúde do número** (GET): `ID_DO_NUMERO?fields=health_status`. Olhe o bloco `"entity_type": "APP"`:
+   - **141011** ("App does not have the required permissions") → gere token marcando **whatsapp_business_management E whatsapp_business_messaging**, autorize só a conta da empresa ("Aceitar apenas as contas atuais") e consulte de novo: deve ficar `AVAILABLE`. **Foi esta a causa no nosso caso.**
+   - 138024/138025 (SIP), 141010 (verificação da empresa) e 141006 (pagamento; bloqueia só conversas iniciadas pela empresa) **não** impedem o recebimento.
+4. **Inscrição da conta no app**: GET `ID_DA_CONTA_WHATSAPP/subscribed_apps` deve listar "CIA Experience". Se não listar (ou após corrigir permissões), POST no mesmo caminho → `{"success": true}`. Volte o método para GET.
+5. **Desvio de endereço**: GET `ID_DO_NUMERO?fields=webhook_configuration` deve mostrar só `"application"` com a URL do Supabase de produção.
+6. **Estado do número**: GET `ID_DA_CONTA_WHATSAPP/phone_numbers?fields=status,platform_type,code_verification_status` → `CONNECTED`, `CLOUD_API`, `VERIFIED`.
+
+Não clique em "Ir para a análise do app" nem em "Adicionar informações de pagamento": não são necessários para receber/responder dentro da janela de 24 h (e pagamento é decisão de custo).
