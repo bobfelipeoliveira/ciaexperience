@@ -1,0 +1,8 @@
+# Configuração do Supabase CLI — usada SOMENTE por quem publica funções pela linha de comando.
+# (Quem publica pelo painel do Supabase deve desligar a verificação de JWT na tela da função.)
+# Não contém segredos. Declara apenas o que difere do padrão; as demais funções seguem o padrão.
+project_id = "ciaexperience"
+
+# A Meta não envia JWT do Supabase: a função valida a assinatura X-Hub-Signature-256 da Meta.
+[functions.whatsapp-webhook]
+verify_jwt = false
