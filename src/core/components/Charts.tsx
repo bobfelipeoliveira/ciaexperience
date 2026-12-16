@@ -4,7 +4,7 @@
  * - Botão "Ver tabela" com os números exatos.
  * - Sempre mostram o denominador e os registros sem informação.
  */
-import { useState, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 export interface Datum { label: string; value: number; hint?: string }
@@ -51,7 +51,7 @@ export function ChartCard({ title, subtitle, children, footnote, data, valueLabe
 }
 
 /** Barras horizontais ordenadas (comparação de categorias). */
-export function HBarChart({ data, max = 12, unit = '' }: { data: Datum[]; max?: number; unit?: string }) {
+export function HBarChart({ data, max = 12, unit = '', onSelect }: { data: Datum[]; max?: number; unit?: string; onSelect?: (label: string) => void }) {
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   if (!data.length) return <p className="muted small">Sem dados para o filtro selecionado.</p>;
   const sorted = [...data].sort((a, b) => b.value - a.value);
@@ -61,9 +61,11 @@ export function HBarChart({ data, max = 12, unit = '' }: { data: Datum[]; max?: 
   const top = Math.max(...shown.map((d) => d.value), 1);
   const total = data.reduce((s, d) => s + d.value, 0);
   return (
-    <div className="hbar" role="img" aria-label={shown.map((d) => `${d.label}: ${d.value}${unit}`).join('; ')}>
+    <div className="hbar" role={onSelect ? 'group' : 'img'} aria-label={shown.map((d) => `${d.label}: ${d.value}${unit}`).join('; ')}>
       {shown.map((d) => (
-        <div className="hbar-row" key={d.label}
+        <div className={`hbar-row${onSelect && !d.label.startsWith('Outros (') ? ' hbar-click' : ''}`} key={d.label}
+          {...(onSelect && !d.label.startsWith('Outros (') ? { role: 'button', tabIndex: 0, title: 'Ver os registros', onClick: () => onSelect(d.label),
+            onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(d.label); } } } : {})}
           onMouseMove={(e) => setTip({ x: e.clientX, y: e.clientY, text: `${d.label}: ${d.value}${unit} (${total ? ((d.value / total) * 100).toFixed(1) : 0}%)${d.hint ? ' · ' + d.hint : ''}` })}
           onMouseLeave={() => setTip(null)}>
           <span className="hbar-label" title={d.label}>{d.label}</span>

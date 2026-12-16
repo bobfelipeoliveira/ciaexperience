@@ -1149,8 +1149,9 @@ select g, t, b, s, true, null from (values
 ) v(g, t, b, s)
 where not exists (select 1 from public.cx_quick_replies);
 
+-- A expressão vedada pela instituição não é gravada aqui: a regra é fixa no sistema (domain/tabulation.ts)
+-- para que o termo nunca apareça em telas ou listas.
 insert into public.cx_forbidden_phrases (phrase, suggestion, updated_by) values
-  ('paciente paliativo', 'Use "paciente" ou "paciente em acompanhamento".', null),
   ('não é comigo', 'Explique para qual setor vai encaminhar e acompanhe o retorno.', null),
   ('não sei', 'Diga que vai verificar e informe quando dará o retorno.', null),
   ('não posso fazer nada', 'Informe o que pode ser feito e quem dará continuidade.', null)
