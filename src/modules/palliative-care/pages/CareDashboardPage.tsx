@@ -56,7 +56,7 @@ export default function CareDashboardPage() {
 
   return (
     <div className="stack">
-      <PageHeader title="CIA CARE" subtitle={`${PROGRAM_NAME} · acompanhamento individualizado do cuidado`}
+      <PageHeader title="Acompanhamento Assistencial" subtitle={`${PROGRAM_NAME} · acompanhamento individualizado do cuidado`}
         actions={<>
           {hasCap('palliative_care', 'care.create') && <Link className="btn btn-primary" to="/care/pacientes/novo">Incluir paciente</Link>}
           <Link className="btn btn-secondary" to="/care/pendencias">Central de pendências</Link>

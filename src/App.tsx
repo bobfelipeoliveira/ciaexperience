@@ -47,11 +47,18 @@ function AuthedApp() {
         <AppShell modules={modules}>
           <Suspense fallback={<PageLoading />}>
             <Routes>
-              {modules.flatMap((m) => m.routes.map((r) => {
-                const allowed = r.adminOnly ? isAdmin : r.cap ? hasCap(m.key, r.cap) : !r.roles || hasRole(m.key, r.roles);
-                const El = r.element;
-                return <Route key={m.key + r.path} path={r.path} element={allowed ? <El /> : <Forbidden />} />;
-              }))}
+              {(() => {
+                // Telas compartilhadas por mais de um serviço (ex.: Jornada do Paciente) aparecem uma vez:
+                // vale a primeira rota que o perfil pode acessar.
+                const all = modules.flatMap((m) => m.routes.map((r) => ({ m, r,
+                  allowed: r.adminOnly ? isAdmin : r.cap ? hasCap(m.key, r.cap) : !r.roles || hasRole(m.key, r.roles) })));
+                const chosen = new Map<string, (typeof all)[number]>();
+                for (const x of all) { const cur = chosen.get(x.r.path); if (!cur || (!cur.allowed && x.allowed)) chosen.set(x.r.path, x); }
+                return [...chosen.values()].map(({ m, r, allowed }) => {
+                  const El = r.element;
+                  return <Route key={m.key + r.path} path={r.path} element={allowed ? <El /> : <Forbidden />} />;
+                });
+              })()}
               <Route path="/" element={<HubPage modules={modules} />} />
               <Route path="/busca" element={<SearchPage />} />
               <Route path="/usuarios" element={isAdmin ? <UsersPage /> : <Forbidden />} />

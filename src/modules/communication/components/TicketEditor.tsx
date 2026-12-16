@@ -1,5 +1,5 @@
 /** Formulário de UM ticket: seleção em cascata por botões (Categoria → Motivo → Subcategoria → Detalhamento). */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertBox, ChoiceChips, SelectInput, TextArea, TextInput } from '../../../core/components/ui';
 import { Icon } from '../../../core/components/Icon';
 import {
@@ -8,6 +8,8 @@ import {
   type CallKind, type ClassNode, type Priority, type TicketDraft, type TicketStatus,
 } from '../domain/tabulation';
 import type { Sector, Ticket } from '../services/tabulation';
+import { PastePanel, type PasteResult } from '../../../core/import/SmartImport';
+import { requestParser } from '../domain/importers';
 
 export interface EditorContext {
   nodes: ClassNode[];
@@ -90,8 +92,33 @@ export function TicketEditor({ ctx, draft, onChange, showPatient = false }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reason?.id]);
 
+  const [pasteOpen, setPasteOpen] = useState(false);
+  /** Colar texto: sugere categoria e preenche item/quantidade/solicitante/telefone/observação. Nada é inventado; a pessoa confirma tudo. */
+  const applyPaste = (r: PasteResult) => {
+    const v = (k: string) => r.outcome.fields[k]?.value ?? '';
+    const catNode = categories.find((n) => n.code === v('category_code'));
+    const obs = v('observation');
+    onChange({
+      ...d,
+      ...(catNode && catNode.id !== d.category_id ? { category_id: catNode.id, reason_id: null, subcategory_id: null, detail_id: null, outcome_id: null, call_kind: null } : {}),
+      item: d.item || v('item'), quantity: d.quantity || v('quantity'),
+      requester_name: d.requester_name || v('requester_name'), phone: d.phone || v('phone'),
+      observation: d.observation || obs,
+      patient_name: d.patient_id || d.patient_name ? d.patient_name : (v('patient_name') || null),
+      entry_mode: 'IMPORTACAO', source_text: r.text, import_detected: r.detected, import_missing: r.missing.length,
+    });
+    setPasteOpen(false);
+  };
+
   return (
     <div className="stack cx-editor">
+      {!d.id && (
+        <details open={pasteOpen} onToggle={(e) => setPasteOpen((e.target as HTMLDetailsElement).open)}>
+          <summary className="small"><Icon name="paperclip" size={14} /> Colar texto da solicitação (preenche sozinho){d.entry_mode === 'IMPORTACAO' ? ' · preenchido por texto colado — confira' : ''}</summary>
+          {pasteOpen && <PastePanel parser={requestParser} onExtract={applyPaste} />}
+        </details>
+      )}
+      {d.entry_mode === 'IMPORTACAO' && !d.category_id && <AlertBox kind="warning">A categoria não foi identificada no texto: escolha abaixo.</AlertBox>}
       <ChoiceChips label="Categoria" required value={d.category_id} allowClear={false}
         options={toOpts(withCurrent(categories, d.category_id))}
         onChange={(v) => set({ category_id: v, reason_id: null, subcategory_id: null, detail_id: null, outcome_id: null, call_kind: null })} />

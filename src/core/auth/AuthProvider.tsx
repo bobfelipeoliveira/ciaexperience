@@ -131,7 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : careRole ? careLabel[careRole.role]
       : roles.some((r) => r.role === 'coordenacao') ? 'Coordenação'
       : roles.some((r) => r.role === 'tecnica') ? 'Técnica de enfermagem'
-      : roles.some((r) => r.module_key === 'communication') ? 'CIA CONNECT' : 'Sem perfil';
+      : roles.some((r) => r.module_key === 'communication') ? 'Central de Atendimento'
+      : roles.some((r) => r.module_key === 'hospital_removals') ? 'Gestão de Remoções' : 'Sem perfil';
     return {
       ready, session, access, accessError, recoveryMode, clearRecovery: () => setRecoveryMode(false),
       refreshAccess: () => loadAccess(session), signOut, isAdmin, hasRole, hasCap, environment, primaryRoleLabel,

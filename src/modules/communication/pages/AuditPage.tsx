@@ -16,7 +16,7 @@ export default function AuditPage() {
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   return (
     <div className="stack">
-      <PageHeader title="Auditoria de respostas" subtitle="CIA CONNECT · quem respondeu e quando (sem o conteúdo das mensagens)"
+      <PageHeader title="Auditoria de respostas" subtitle="Central de Atendimento · quem respondeu e quando (sem o conteúdo das mensagens)"
         actions={<select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Período">
           {[7, 30, 90, 365].map((d) => <option key={d} value={d}>Últimos {d} dias</option>)}
         </select>} />

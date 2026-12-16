@@ -10,7 +10,7 @@ import {
   type Priority, type TicketDraft, type TicketStatus,
 } from '../domain/tabulation';
 import {
-  deleteTicket, draftToPayload, followupDone, saveTicket, searchPatients, setOrbita, setTicketStatus,
+  deleteTicket, draftToPayload, followupDone, saveTicket, afterTicketSaved, searchPatients, setOrbita, setTicketStatus,
   type PatientSuggestion, type Ticket,
 } from '../services/tabulation';
 import { TicketEditor, describe, ticketToDraft, type EditorContext } from './TicketEditor';
@@ -195,6 +195,7 @@ export function TicketModal({ ctx, conversationId, initial, title, onClose, onSa
     setBusy(true);
     try {
       const t = await saveTicket(draftToPayload(d, conversationId, describe(ctx, d)));
+      void afterTicketSaved(d, t);
       toast('success', `Ticket ${t.code} ${d.id ? 'atualizado' : 'registrado'}.`);
       onSaved(t);
     } catch (e) { toast('error', friendlyError(e)); } finally { setBusy(false); }

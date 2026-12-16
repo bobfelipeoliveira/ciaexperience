@@ -17,9 +17,9 @@ const UrineHubAttention = lazy(() => import('./components/HubAttention'));
 
 export const urineCollectionModule: PlatformModule = {
   key: 'urine_collection',
-  name: 'Coletas de Urina',
-  headerLabel: 'CIA LAB · COLETAS DE URINA',
-  brand: 'CIA LAB',
+  name: 'Exames e Coletas',
+  headerLabel: 'EXAMES E COLETAS · COLETAS DE URINA',
+  brand: 'Exames e Coletas',
   tagline: 'Coletas de urina: solicitações, agenda, rotas, alertas e indicadores.',
   icon: 'droplet',
   home: '/lab',

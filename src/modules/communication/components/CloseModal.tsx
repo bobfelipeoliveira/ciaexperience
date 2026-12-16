@@ -8,7 +8,7 @@ import { Icon } from '../../../core/components/Icon';
 import { friendlyError } from '../../../core/lib/errors';
 import { fmtDateTime } from '../../../core/lib/dates';
 import { CHANNEL, childrenOf, classificationPath, emptyDraft, fmtWait, minutesSince, missingFields, type TicketDraft } from '../domain/tabulation';
-import { closeConversation, draftToPayload, saveTicket, setConversationPatient, type ConversationInfo, type Ticket } from '../services/tabulation';
+import { closeConversation, draftToPayload, saveTicket, afterTicketSaved, setConversationPatient, type ConversationInfo, type Ticket } from '../services/tabulation';
 import { TicketEditor, describe, type EditorContext } from './TicketEditor';
 import { PatientPicker, TicketCard, copyTickets, type PatientChoice } from './TicketWidgets';
 
@@ -53,6 +53,7 @@ export function CloseModal({ info, saved, ctx, defaults, onClose, onDone, onRelo
       if (!noTicket) {
         for (const d of effective) {
           const t = await saveTicket(draftToPayload(d, conv.id, describe(ctx, d)));
+          void afterTicketSaved(d, t);
           created.push(t);
           setDrafts((xs) => xs.filter((x) => x.key !== d.key));   // não repete se algo falhar depois
         }

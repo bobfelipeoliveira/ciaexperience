@@ -36,7 +36,7 @@ export interface PlatformModule {
   key: string;            // igual à coluna modules.key no banco
   name: string;           // nome exibido
   headerLabel: string;    // "MÓDULO: COLETAS DE URINA"
-  /** Nome curto da central de serviços (ex.: "CIA LAB") e descrição do card */
+  /** Nome curto da central de serviços (ex.: "Exames e Coletas") e descrição do card */
   brand: string;
   tagline: string;
   icon: IconName;

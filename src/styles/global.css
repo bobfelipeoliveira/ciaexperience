@@ -493,3 +493,10 @@ a.hub-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
   .card { break-inside: avoid; box-shadow: none !important; }
   .grid-2 { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- Gestão de Remoções ---------- */
+.rm-line { border-width: 2px; }
+.rm-line1 { border-color: var(--solar-wine-700); background: var(--surface-50); }
+.rm-line1 .field > label { font-size: 1.02rem; font-weight: 800; color: var(--solar-wine-800); letter-spacing: 0.02em; }
+.rm-line2 { border-color: var(--solar-purple-600); background: var(--surface-50); }
+.rm-pay { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; border: 2px solid var(--solar-wine-700); color: var(--solar-wine-800); font-size: 0.85rem; }

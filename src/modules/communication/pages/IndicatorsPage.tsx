@@ -96,7 +96,7 @@ export default function IndicatorsPage() {
       const wb = new ExcelJS.Workbook(); wb.creator = 'CIA EXPERIENCE';
       const resumo = wb.addWorksheet('Resumo');
       resumo.addRows([
-        ['CIA CONNECT — Indicadores de atendimento'], [`Período: ${from} a ${to}`],
+        ['Central de Atendimento — Indicadores de atendimento'], [`Período: ${from} a ${to}`],
         [`Filtros: faixa ${f.age}${f.shift ? ` · turno ${f.shift}` : ''}${f.professional ? ` · ${f.professional}` : ''}${f.sector ? ` · setor ${f.sector}` : ''}${f.category ? ` · ${f.category}` : ''}${f.includeDemo ? ' · INCLUI DADOS DE DEMONSTRAÇÃO' : ''}`],
         [], ['Indicador', 'Valor'],
         ['Atendimentos', cm.total], ['Mensagens recebidas', cm.msgsIn], ['Mensagens enviadas', cm.msgsOut], ['Tickets', T.length],
@@ -121,13 +121,13 @@ export default function IndicatorsPage() {
       });
       wcat.columns.forEach((c) => { c.width = 28; });
       const buf = await wb.xlsx.writeBuffer();
-      download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `cia-connect-indicadores_${from}_${to}.xlsx`);
+      download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `central-atendimento-indicadores_${from}_${to}.xlsx`);
     } catch (e) { toast('error', friendlyError(e)); } finally { setBusy(false); }
   };
 
   return (
     <div className="stack cx-report">
-      <PageHeader title="Indicadores de atendimento" subtitle="CIA CONNECT · tickets e atendimentos. Clique em qualquer número ou barra para ver os registros."
+      <PageHeader title="Indicadores de atendimento" subtitle="Central de Atendimento · tickets e atendimentos. Clique em qualquer número ou barra para ver os registros."
         actions={<div className="row no-print">
           <button className="btn btn-secondary" onClick={() => window.print()}><Icon name="download" size={16} /> PDF</button>
           <button className="btn btn-primary" disabled={busy} onClick={() => void exportXlsx()}><Icon name="download" size={16} /> {busy ? 'Gerando…' : 'Excel (.xlsx)'}</button>

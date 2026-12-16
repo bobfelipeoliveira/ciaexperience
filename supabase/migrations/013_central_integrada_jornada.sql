@@ -705,6 +705,30 @@ begin
    where (l.created_at at time zone 'America/Sao_Paulo')::date between p_from and p_to order by l.created_at;
 end $$;
 
+-- Tickets criados a partir de texto colado: guarda a forma de registro e o texto original (uma única vez, por quem criou)
+alter table public.cx_tickets add column if not exists entry_mode text not null default 'MANUAL';
+alter table public.cx_tickets add column if not exists source_text text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'cxt_entry_mode_ok') then
+    alter table public.cx_tickets add constraint cxt_entry_mode_ok check (entry_mode in ('MANUAL','IMPORTACAO'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'cxt_source_len_ok') then
+    alter table public.cx_tickets add constraint cxt_source_len_ok check (char_length(source_text) <= 8000);
+  end if;
+end $$;
+
+create or replace function public.cx_ticket_set_source(p_id uuid, p_text text)
+returns void language plpgsql volatile security definer
+set search_path = ''
+as $$
+begin
+  perform public.cx_require('connect.tabulate');
+  update public.cx_tickets set entry_mode = 'IMPORTACAO', source_text = nullif(left(p_text, 8000), '')
+   where id = p_id and deleted_at is null and created_by = auth.uid() and entry_mode = 'MANUAL'
+     and created_at > now() - interval '1 hour';
+  if not found then raise exception 'Somente quem acabou de registrar o ticket pode anexar o texto original.' using errcode = '42501'; end if;
+end $$;
+
 -- 8. Jornada do paciente (cada bloco só aparece para quem tem permissão naquele módulo) ----
 create or replace function public.patient_journey(p_patient uuid)
 returns jsonb language plpgsql stable security definer
@@ -781,7 +805,7 @@ revoke execute on function public.rm_require(text), public.cx_conversation_assig
   public.rm_set_status(uuid, text, timestamptz, text, text), public.rm_set_time(uuid, text, timestamptz, text), public.rm_link(uuid, uuid, uuid),
   public.rm_delete(uuid, text), public.rm_log_email(uuid), public.rm_report(date, date),
   public.app_log_entry(text, uuid, text, int, int, int), public.app_entry_report(date, date),
-  public.patient_journey(uuid), public.patient_lookup(text), public.rm_forecasts_append_only()
+  public.patient_journey(uuid), public.patient_lookup(text), public.rm_forecasts_append_only(), public.cx_ticket_set_source(uuid, text)
   from public, anon;
 grant execute on function public.cx_conversation_assign(uuid, uuid), public.cx_conversation_release(uuid),
   public.cx_conversation_transfer(uuid, uuid, text), public.cx_conversation_set_priority(uuid, text), public.cx_conversation_note_add(uuid, text),
@@ -790,5 +814,5 @@ grant execute on function public.cx_conversation_assign(uuid, uuid), public.cx_c
   public.rm_set_status(uuid, text, timestamptz, text, text), public.rm_set_time(uuid, text, timestamptz, text), public.rm_link(uuid, uuid, uuid),
   public.rm_delete(uuid, text), public.rm_log_email(uuid), public.rm_report(date, date),
   public.app_log_entry(text, uuid, text, int, int, int), public.app_entry_report(date, date),
-  public.patient_journey(uuid), public.patient_lookup(text)
+  public.patient_journey(uuid), public.patient_lookup(text), public.cx_ticket_set_source(uuid, text)
   to authenticated;

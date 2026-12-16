@@ -125,7 +125,7 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
       if (w.escalated && !alerts?.supervisor) continue;
       if (document.visibilityState === 'visible' && location.pathname.startsWith('/connect')) continue;
       try {
-        new Notification(w.escalated ? 'CIA CONNECT · Escalonado para supervisão' : 'CIA CONNECT · Conversa sem resposta', {
+        new Notification(w.escalated ? 'Central de Atendimento · Escalonado para supervisão' : 'Central de Atendimento · Conversa sem resposta', {
           body: `Atendimento ${w.code} aguardando há ${fmtWait(w.minutes)}.`, tag: key, requireInteraction: w.escalated,
         });
       } catch { /* navegador sem suporte */ }

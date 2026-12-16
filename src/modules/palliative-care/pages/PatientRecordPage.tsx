@@ -60,7 +60,7 @@ export default function PatientRecordPage() {
       )}
       {tab === 'documentos' && <PatientDocuments patientId={p.id} canAttach={cap('care.attach')} canClinical={cap('care.view_clinical')} />}
       {tab === 'operadora' && <AlertBox kind="info" title="Operadora — próxima etapa">Solicitações, negativas e recursos serão controlados aqui. Por enquanto, use pendências com a categoria “Operadora”.</AlertBox>}
-      {tab === 'comunicacao' && <AlertBox kind="info" title="Comunicação (CIA CONNECT) — em configuração">O envio de mensagens pela API oficial do WhatsApp ainda não está ativo. Nenhuma mensagem é enviada a partir desta tela. Somente contatos com comunicação AUTORIZADA poderão receber mensagens.</AlertBox>}
+      {tab === 'comunicacao' && <AlertBox kind="info" title="Comunicação (Central de Atendimento) — em configuração">O envio de mensagens pela API oficial do WhatsApp ainda não está ativo. Nenhuma mensagem é enviada a partir desta tela. Somente contatos com comunicação AUTORIZADA poderão receber mensagens.</AlertBox>}
     </div>
   );
 }

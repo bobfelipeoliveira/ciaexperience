@@ -132,6 +132,16 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.check((select count(*) filter (where entry_mode = 'IMPORTACAO') = 1 and count(*) filter (where entry_mode = 'MANUAL') = 1
   from public.app_entry_report(current_date - 1, current_date + 1)), 'indicador manual × importação');
 
+-- ================= Ticket criado por texto colado =================
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
+select id as tk from public.cx_tickets where created_by = '00000000-0000-0000-0000-0000000000c2' and deleted_at is null order by created_at desc limit 1 \gset
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect_fail(format($$select public.cx_ticket_set_source('%s', 'texto')$$, :'tk'), 'outra pessoa anexa texto original ao ticket');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
+select public.cx_ticket_set_source(:'tk', 'Solicitação: materiais (texto fictício)');
+select pg_temp.check((select entry_mode = 'IMPORTACAO' and source_text like 'Solicitação%' from public.cx_tickets where id = :'tk'), 'ticket marcado como importado, com o texto original');
+select pg_temp.expect_fail(format($$select public.cx_ticket_set_source('%s', 'outro texto')$$, :'tk'), 'substituir o texto original depois');
+
 -- ================= Jornada do paciente =================
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
 select pg_temp.check((select jsonb_array_length(j->'tickets') >= 1 and jsonb_array_length(j->'dispatches') = 2 and jsonb_array_length(j->'removals') = 1

@@ -4,6 +4,7 @@ import { OPEN_STATUSES, type ClassNode, type Phrase, type TicketDraft } from '..
 import type { ConversationRow, TicketRow } from '../domain/reports';
 import type { InboxRow } from './connect';
 import { loadInbox } from './connect';
+import { logEntry } from '../../../core/import/SmartImport';
 
 export interface CxInboxRow extends InboxRow {
   conversation_id: string | null;
@@ -13,6 +14,13 @@ export interface CxInboxRow extends InboxRow {
   tickets: number;
   open_tickets: number;
   patient_name: string | null;
+  /** Gestão do atendimento (migração 012/013; opcionais para compatibilidade) */
+  queue_sector_id?: string | null;
+  queue_name?: string | null;
+  assigned_to?: string | null;
+  assigned_name?: string | null;
+  priority?: string | null;
+  recent_contacts?: number | null;
 }
 
 export interface Conversation {
@@ -102,6 +110,17 @@ export function draftToPayload(d: TicketDraft, conversationId: string, descripti
   };
 }
 export const saveTicket = (payload: ReturnType<typeof draftToPayload>) => rpc<Ticket & { existing?: boolean }>('cx_ticket_save', { p: payload });
+
+/** Depois de registrar um ticket NOVO: indicador manual × importação e (se houver) o texto original colado. Nunca bloqueia o registro. */
+export async function afterTicketSaved(d: TicketDraft, t: Ticket & { existing?: boolean }) {
+  if (d.id || t.existing) return;
+  const mode = d.entry_mode ?? 'MANUAL';
+  const secs = d.started_at ? Math.min(86400, Math.round((Date.now() - d.started_at) / 1000)) : 0;
+  await logEntry('TICKET', t.id, mode, secs, d.import_detected, d.import_missing);
+  if (mode === 'IMPORTACAO' && d.source_text) {
+    try { await rpc<void>('cx_ticket_set_source', { p_id: t.id, p_text: d.source_text }); } catch { /* opcional */ }
+  }
+}
 
 /* Leituras diretas (RLS: connect.view) */
 export async function loadCatalog(): Promise<{ nodes: ClassNode[]; replies: QuickReply[]; phrases: Phrase[]; sectors: Sector[] }> {

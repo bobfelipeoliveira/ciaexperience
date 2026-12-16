@@ -65,7 +65,7 @@ export default function SyncPage() {
 
   return (
     <div className="stack">
-      <PageHeader title="CIA SYNC" subtitle="Migração da planilha da comissão para o CIA EXPERIENCE · integração temporária, somente leitura" />
+      <PageHeader title="Sincronização da planilha" subtitle="Migração da planilha da comissão para o CIA EXPERIENCE · integração temporária, somente leitura" />
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: 'painel', label: 'Painel' }, { value: 'importar', label: 'Importar arquivo' },
         { value: 'revisao', label: `Revisão${pending.length ? ` (${pending.length})` : ''}` }, { value: 'historico', label: 'Histórico' },

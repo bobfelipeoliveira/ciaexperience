@@ -11,10 +11,11 @@ import {
   conversationFor, loadCxInbox, loadTeam, ticketsOfConversation, type ConversationInfo, type CxInboxRow, type Ticket,
 } from '../services/tabulation';
 import { useConnect } from '../ConnectProvider';
-import { SCRIPT_GROUP, emptyDraft, fillQuickReply, findForbidden, fmtWait, minutesSince, type Phrase } from '../domain/tabulation';
+import { SCRIPT_GROUP, emptyDraft, fillQuickReply, findForbidden, fmtWait, minutesSince, PRIORITY, type Phrase, type Priority } from '../domain/tabulation';
 import { CloseModal } from '../components/CloseModal';
 import { TicketCard, TicketModal, copyTickets } from '../components/TicketWidgets';
 import type { EditorContext } from '../components/TicketEditor';
+import { AttendancePanel } from '../components/AttendancePanel';
 
 const POLL_INBOX_MS = 20000;
 const POLL_THREAD_MS = 10000;
@@ -59,7 +60,7 @@ export default function ConversationsPage() {
   const [tabReady, setTabReady] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<'all' | 'unread' | 'waiting' | 'open'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'waiting' | 'open' | 'mine' | 'queue'>('all');
   const [selected, setSelected] = useState<string | null>(params.get('c'));
   const [thread, setThread] = useState<ThreadRow[] | null>(null);
   const [threadError, setThreadError] = useState<string | null>(null);
@@ -117,10 +118,12 @@ export default function ConversationsPage() {
     if (filter === 'unread' && c.unread === 0) return false;
     if (filter === 'waiting' && !c.waiting_since) return false;
     if (filter === 'open' && !c.conversation_id) return false;
+    if (filter === 'mine' && c.assigned_to !== access?.profile?.id) return false;
+    if (filter === 'queue' && (!c.conversation_id || c.assigned_to)) return false;
     if (q && !normalize(`${contactLabel(c)} ${c.wa_id ?? ''} ${c.last_preview ?? ''} ${c.patient_name ?? ''} ${c.conversation_code ?? ''}`).includes(normalize(q))) return false;
     return true;
   }).sort((a, b) => (b.waiting_since ? 1 : 0) - (a.waiting_since ? 1 : 0) || (a.waiting_since && b.waiting_since ? a.waiting_since.localeCompare(b.waiting_since) : 0)),
-  [inbox, q, filter]);
+  [inbox, q, filter, access?.profile?.id]);
 
   if (error && !inbox) return <ErrorBox error={error} onRetry={reloadInbox} />;
   if (!inbox) return <PageLoading />;
@@ -167,7 +170,7 @@ export default function ConversationsPage() {
   return (
     <div className="stack">
       <PageHeader title="Conversas"
-        subtitle={<>CIA CONNECT · WhatsApp oficial · {totalUnread > 0 ? `${totalUnread} não lida(s)` : 'nenhuma mensagem não lida'}{waitingCount ? ` · ${waitingCount} aguardando resposta` : ''}</>}
+        subtitle={<>Central de Atendimento · WhatsApp oficial · {totalUnread > 0 ? `${totalUnread} não lida(s)` : 'nenhuma mensagem não lida'}{waitingCount ? ` · ${waitingCount} aguardando resposta` : ''}</>}
         actions={soundOn
           ? <button className="btn btn-ghost btn-sm" onClick={disableSound} title="Desligar o som dos alertas"><Icon name="bell" size={16} /> Som ligado</button>
           : <button className="btn btn-secondary btn-sm" onClick={enableSound}><Icon name="bell" size={16} /> Ativar alertas sonoros</button>} />
@@ -182,7 +185,7 @@ export default function ConversationsPage() {
           <div className="wa-list-tools">
             <input className="input" placeholder="Buscar nome, telefone, paciente ou texto…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar conversas" />
             <div className="chips">
-              {([['all', 'Todas'], ['waiting', `Sem resposta${waitingCount ? ` (${waitingCount})` : ''}`], ['unread', 'Não lidas'], ['open', 'Em atendimento']] as const).map(([v, l]) => (
+              {([['all', 'Todas'], ['waiting', `Sem resposta${waitingCount ? ` (${waitingCount})` : ''}`], ['unread', 'Não lidas'], ['open', 'Em atendimento'], ['mine', 'Meus'], ['queue', 'Na fila (sem responsável)']] as const).map(([v, l]) => (
                 <button key={v} type="button" className="chip chip-sm" aria-pressed={filter === v} onClick={() => setFilter(v)}>{l}</button>
               ))}
             </div>
@@ -210,6 +213,9 @@ export default function ConversationsPage() {
                       {c.conversation_code && <span className="muted">{c.conversation_code}</span>}
                       {c.patient_name && <span className="muted">· {c.patient_name}</span>}
                       {c.open_tickets > 0 && <span className="badge b-info no-dot">{c.open_tickets} ticket(s) aberto(s)</span>}
+                      {c.priority && c.priority !== 'MEDIA' && <span className={`badge no-dot ${PRIORITY[c.priority as Priority]?.tone ?? 'b-neutral'}`}>{PRIORITY[c.priority as Priority]?.label ?? c.priority}</span>}
+                      {!!c.recent_contacts && <span className="badge b-warn no-dot" title="Outros atendimentos deste contato nos últimos dias">Reincidente ({c.recent_contacts})</span>}
+                      {c.conversation_id && (c.assigned_name ? <span className="muted">· {c.assigned_name}</span> : <span className="muted">· na fila{c.queue_name ? ` ${c.queue_name}` : ''}</span>)}
                       {!c.window_open && <span className="muted">Janela de 24 h fechada</span>}
                     </span>
                   </button>
@@ -246,6 +252,10 @@ export default function ConversationsPage() {
                 </summary>
                 <div className="stack-sm">{tickets.map((t) => <TicketCard key={t.id} t={t} ctx={ctx} conversationCode={conv?.code} onChanged={afterChange} compact />)}</div>
               </details>
+            )}
+
+            {conv && tabReady && catalog && (
+              <AttendancePanel conversationId={conv.id} patientId={conv.patient_id} sectors={catalog.sectors} team={team} open={!!convOpen} onChanged={afterChange} />
             )}
 
             <div className="wa-messages" role="log" aria-live="polite">

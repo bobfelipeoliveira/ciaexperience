@@ -27,7 +27,7 @@ function AuthLayout({ children }: { children: ReactNode }) {
           <div><Icon name="map" /> Visão regional da operação no Rio de Janeiro.</div>
           <div><Icon name="shield" /> Dados de pacientes protegidos, com acesso por perfil e auditoria.</div>
         </div>
-        <div className="small" style={{ opacity: 0.75, position: 'relative', zIndex: 1 }}>{appConfig.company} · Módulo Coletas de Urina</div>
+        <div className="small" style={{ opacity: 0.75, position: 'relative', zIndex: 1 }}>{appConfig.company} · Central de Atendimento e Jornada do Paciente</div>
       </aside>
       <main className="auth-panel"><div className="auth-card">{children}</div></main>
     </div>

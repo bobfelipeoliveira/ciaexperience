@@ -146,6 +146,12 @@ export interface TicketDraft {
   external_ref: string;
   priority: Priority | null;
   registered_during: boolean;
+  /** Importação inteligente (opcional): forma de registro, início do preenchimento e texto original */
+  entry_mode?: 'MANUAL' | 'IMPORTACAO';
+  started_at?: number;
+  source_text?: string | null;
+  import_detected?: number;
+  import_missing?: number;
 }
 
 export function emptyDraft(base: Partial<TicketDraft> = {}): TicketDraft {
@@ -155,7 +161,7 @@ export function emptyDraft(base: Partial<TicketDraft> = {}): TicketDraft {
     patient_id: null, patient_name: null, requester_name: '', requester_relation: '', phone: '', observation: '',
     description: '', description_edited: false, out_of_scope: false, out_of_scope_sector_id: null, item: '', quantity: '',
     specialty: null, call_kind: null, followup_due_at: '', followup_assignee_id: null, related_ticket_id: null,
-    external_ref: '', priority: null, registered_during: false, ...base,
+    external_ref: '', priority: null, registered_during: false, entry_mode: 'MANUAL', started_at: Date.now(), ...base,
   };
 }
 

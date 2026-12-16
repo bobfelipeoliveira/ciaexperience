@@ -9,5 +9,5 @@ export default function CareHubAttention() {
   const [x, setX] = useState<Record<string, number>>({});
   useEffect(() => { loadDashboard().then(setD).catch(() => setD(null)); void loadAttentionExtra().then(setX); }, []);
   if (!d) return null;
-  return <>{EXTRA_ATTENTION.filter((i) => (x[i.key] ?? 0) > 0).map((i) => <Link key={i.key} to={i.to}><span>CIA CARE · {i.label}</span><b>{x[i.key]}</b></Link>)}{CARE_INDICATORS.filter((i) => i.attention && (d[i.key] ?? 0) > 0).map((i) => <Link key={i.key} to={i.to}><span>CIA CARE · {i.label}</span><b>{d[i.key]}</b></Link>)}</>;
+  return <>{EXTRA_ATTENTION.filter((i) => (x[i.key] ?? 0) > 0).map((i) => <Link key={i.key} to={i.to}><span>Acompanhamento · {i.label}</span><b>{x[i.key]}</b></Link>)}{CARE_INDICATORS.filter((i) => i.attention && (d[i.key] ?? 0) > 0).map((i) => <Link key={i.key} to={i.to}><span>Acompanhamento · {i.label}</span><b>{d[i.key]}</b></Link>)}</>;
 }
