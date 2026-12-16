@@ -57,9 +57,9 @@ export function AttendancePanel({ conversationId, patientId, sectors, team, open
   const openDisp = disp.filter((x) => !DISPATCH_STATUS[x.status]?.closed).length;
 
   return (
-    <details className="cx-conv-tickets" open>
+    <details className="cx-conv-tickets">
       <summary className="row-between">
-        <span><Icon name="users" size={14} /> Gestão do atendimento
+        <span><Icon name="users" size={14} /> Gestão do atendimento (clique para abrir)
           {st?.assigned_name ? <> · <b>{st.assigned_name}</b></> : <> · <Badge tone="b-warn">sem responsável</Badge></>}
           {' · '}{queue}
           {st && st.priority !== 'MEDIA' && <> · <Badge tone={PRIORITY[st.priority as Priority]?.tone ?? 'b-neutral'}>{PRIORITY[st.priority as Priority]?.label ?? st.priority}</Badge></>}

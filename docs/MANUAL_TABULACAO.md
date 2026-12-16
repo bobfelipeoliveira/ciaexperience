@@ -1,4 +1,6 @@
-# CIA CONNECT — Tabulação de atendimentos, tickets e indicadores
+# Central de Atendimento (antigo CIA CONNECT) — Tabulação de atendimentos, tickets e indicadores
+
+> Atualizado: parâmetros operacionais, 7 status, 18 categorias e 12 desfechos. A evolução para a central integrada (acionamentos, remoções, jornada) está em `docs/MANUAL_CENTRAL_INTEGRADA.md`.
 
 Guia simples para quem **não é programador**. Nada aqui usa inteligência artificial, serviços pagos ou envio automático de mensagens.
 
@@ -43,10 +45,11 @@ Telas novas no menu **CIA CONNECT**:
 
 ```sql
 select
-  (select count(*) from public.cx_classifications where kind = 'CATEGORIA') as categorias,      -- esperado: 12
-  (select count(*) from public.cx_classifications where kind = 'MOTIVO') as motivos,            -- esperado: 94
-  (select count(*) from public.cx_classifications where kind = 'DETALHAMENTO') as detalhamentos, -- esperado: 66
-  (select count(*) from public.cx_quick_replies) as respostas_rapidas;                          -- esperado: 6
+  (select count(*) from public.cx_classifications where kind = 'CATEGORIA' and active) as categorias,      -- esperado: 18
+  (select count(*) from public.cx_classifications where kind = 'MOTIVO' and active) as motivos,            -- esperado: 132
+  (select count(*) from public.cx_classifications where kind = 'DETALHAMENTO' and active) as detalhamentos, -- esperado: 76
+  (select count(*) from public.cx_classifications where kind = 'DESFECHO' and active) as desfechos,         -- esperado: 12
+  (select count(*) from public.cx_quick_replies) as respostas_rapidas;                                      -- esperado: 6
 ```
 
 Se der erro, **não tente corrigir**: tire um print e me envie.
@@ -57,8 +60,8 @@ As listas iniciais são um **ponto de partida** e aparecem com a etiqueta **"A v
 
 - **Grupos e detalhamentos clínicos** e **desfechos clínicos**. São apenas o que foi *relatado* pelo contato: não são diagnóstico nem conduta.
 - **Faixas etárias:** Pediatria até 17 anos; Idosos a partir de 60.
-- **Turnos:** diurno das 7h às 19h.
-- **Tempos de alerta:** destaque após 5 min sem resposta; escalar à supervisão após 15 min; repetir o som a cada 30 s.
+- **Turnos:** diurno das 8h às 20h; noturno das 20h às 8h.
+- **Tempos de alerta:** destaque após 10 min sem resposta; escalar à supervisão após 30 min; repetir o som a cada 30 s; SLA de resposta de mensagens: 30 min.
 - **Textos das 6 respostas rápidas** (acolhimento, identificação, confirmação de segurança, direcionamento, oferta de protocolo, continuidade).
 - **Setores responsáveis e SLA** de cada categoria. Começam vazios, então os indicadores de SLA ficam em "—" até isso ser configurado.
 

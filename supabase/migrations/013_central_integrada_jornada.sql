@@ -23,6 +23,8 @@ update public.modules set name = 'Gestão de Remoções', active = true,
        description = 'Remoções: solicitação, previsões com histórico, aceite, chegada, desfecho e indicadores SOLAR x OPS.'
  where key = 'hospital_removals';
 update public.modules set name = 'Gestão de Materiais' where key = 'materials';
+update public.modules set name = 'Educação Permanente' where key = 'training';
+update public.modules set name = 'Indicadores e Relatórios (avançado)' where key = 'intelligence';
 
 -- 2. Perfis e permissões da Gestão de Remoções --------------------------
 insert into public.module_roles (module_key, role, label, description, sort_order) values
@@ -584,11 +586,17 @@ create or replace function public.rm_set_time(p_id uuid, p_field text, p_at time
 returns void language plpgsql volatile security definer
 set search_path = ''
 as $$
-declare v_old timestamptz;
+declare v_old timestamptz; v_row public.rm_removals;
 begin
   perform public.rm_require('removals.edit');
   if p_field not in ('accepted_at','arrived_at','completed_at') then raise exception 'Campo inválido.'; end if;
   if char_length(btrim(coalesce(p_reason, ''))) < 3 then raise exception 'Informe o motivo da correção.'; end if;
+  select * into v_row from public.rm_removals where id = p_id and deleted_at is null for update;
+  if v_row.id is null then raise exception 'Remoção não encontrada.'; end if;
+  if v_row.status in ('CONCLUIDA','CANCELADA') and not public.has_cap('hospital_removals', 'removals.manage') then
+    raise exception 'Remoção finalizada: somente a coordenação corrige horários.' using errcode = '42501';
+  end if;
+  if p_at is null or p_at > now() + interval '5 minutes' then raise exception 'Informe um horário válido (não pode estar no futuro).'; end if;
   execute format('select %I from public.rm_removals where id = $1 and deleted_at is null', p_field) into v_old using p_id;
   execute format('update public.rm_removals set %I = $1, updated_at = now() where id = $2', p_field) using p_at, p_id;
   insert into public.rm_events (removal_id, action, detail, actor_name)

@@ -119,6 +119,10 @@ select pg_temp.check((select accept_min between 9.9 and 10.1 and arrival_min bet
   from public.rm_report(current_date - 1, current_date + 1) where id = :'r1'), 'painel: aceite 10 min, chegada 75 min, 1ª previsão descumprida, última cumprida');
 select pg_temp.check((select count(*) filter (where payment_responsibility = 'SOLAR') = 2 and count(*) filter (where payment_responsibility = 'OPS') = 1
   from public.rm_report(current_date - 1, current_date + 1)), 'comparativo SOLAR x OPS com as mesmas linhas');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
+select pg_temp.expect_fail(format($$select public.rm_set_time('%s', 'arrived_at', now() - interval '16 minutes', 'tentativa do operador')$$, :'r1'), 'operador corrige horário de remoção concluída');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect_fail(format($$select public.rm_set_time('%s', 'arrived_at', now() + interval '1 day', 'futuro')$$, :'r1'), 'horário corrigido no futuro');
 select public.rm_set_time(:'r1', 'arrived_at', now() - interval '16 minutes', 'Horário informado pelo prestador (fictício)');
 select pg_temp.check((select count(*) from public.rm_events where removal_id = :'r1' and action = 'EDITADA') = 1, 'correção de horário com motivo no histórico');
 

@@ -12,7 +12,7 @@ import { useNotifications } from '../pages/NotificationsList';
 function pref(key: string, fallback: string): string { try { return localStorage.getItem('cia.' + key) ?? fallback; } catch { return fallback; } }
 function setPref(key: string, v: string) { try { localStorage.setItem('cia.' + key, v); } catch { /* navegador sem armazenamento */ } }
 
-function ModuleMenu({ mod }: { mod: PlatformModule }) {
+function ModuleMenu({ mod, skip }: { mod: PlatformModule; skip?: Set<string> }) {
   const { hasRole, hasCap, isAdmin } = useAuth();
   const badges = mod.useBadges?.() ?? {};
   const [collapsed, setCollapsed] = useState(() => pref('nav.' + mod.key, '0') === '1');
@@ -20,7 +20,7 @@ function ModuleMenu({ mod }: { mod: PlatformModule }) {
   return (
     <div className="nav-group">
       <button onClick={toggle} aria-expanded={!collapsed}><span>{mod.headerLabel}</span><Icon name="chevron" size={14} className={collapsed ? 'rot90' : undefined} /></button>
-      {!collapsed && mod.menu.filter((i) => (i.adminOnly ? isAdmin : i.cap ? hasCap(mod.key, i.cap) : !i.roles || hasRole(mod.key, i.roles))).map((i) => (
+      {!collapsed && mod.menu.filter((i) => !skip?.has(i.to) && (i.adminOnly ? isAdmin : i.cap ? hasCap(mod.key, i.cap) : !i.roles || hasRole(mod.key, i.roles))).map((i) => (
         <NavLink key={i.to} to={i.to} end={i.end}>
           <Icon name={i.icon} />{i.label}
           {i.badge && badges[i.badge] ? <span className="nav-badge">{badges[i.badge]}</span> : null}
@@ -31,7 +31,10 @@ function ModuleMenu({ mod }: { mod: PlatformModule }) {
 }
 
 export function AppShell({ modules, children }: { modules: PlatformModule[]; children: ReactNode }) {
-  const { access, isAdmin, signOut, primaryRoleLabel, environment } = useAuth();
+  const { access, isAdmin, signOut, primaryRoleLabel, environment, hasCap, hasRole } = useAuth();
+  /** Telas compartilhadas (ex.: Jornada do Paciente) aparecem só no primeiro serviço em que o perfil pode abri-las. */
+  const sharedShown = (prev: PlatformModule[]) => new Set(prev.flatMap((m) => m.menu
+    .filter((i) => (i.adminOnly ? isAdmin : i.cap ? hasCap(m.key, i.cap) : !i.roles || hasRole(m.key, i.roles))).map((i) => i.to)));
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [theme, setTheme] = useState(() => pref('theme', 'light'));
@@ -52,7 +55,7 @@ export function AppShell({ modules, children }: { modules: PlatformModule[]; chi
         </div>
         <nav className="nav">
           <NavLink to="/" end><Icon name="grid" />Central de serviços</NavLink>
-          {modules.map((m) => <ModuleMenu key={m.key} mod={m} />)}
+          {modules.map((m, k) => <ModuleMenu key={m.key} mod={m} skip={sharedShown(modules.slice(0, k))} />)}
           <div className="nav-section">Plataforma</div>
           {isAdmin && <NavLink to="/usuarios"><Icon name="users" />Usuários</NavLink>}
           {isAdmin && <NavLink to="/importacao"><Icon name="upload" />Importar planilha</NavLink>}
