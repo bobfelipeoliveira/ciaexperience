@@ -31,7 +31,7 @@ reset role;
 -- Mensagens fictícias chegando pelo webhook (recente = janela aberta; antiga = janela fechada)
 delete from public.connect_wa_outbound where contact_key in ('5511900000001','5511900000002','US.T80CCCC');
 delete from public.connect_wa_messages where wamid like 'wamid.T80%';
-select extract(epoch from now())::bigint::text as agora, (extract(epoch from now())::bigint - 90000)::text as antigo \gset
+select floor(extract(epoch from now()))::bigint::text as agora, (floor(extract(epoch from now()))::bigint - 90000)::text as antigo \gset
 set role service_role;
 select public.connect_wa_ingest(format('{"object":"whatsapp_business_account","entry":[{"id":"0","changes":[{"field":"messages","value":{
   "metadata":{"display_phone_number":"15550783881","phone_number_id":"106540352242922"},
