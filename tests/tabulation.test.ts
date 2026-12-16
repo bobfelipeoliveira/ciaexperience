@@ -102,7 +102,7 @@ test('texto para o Órbita contém só o que foi registrado', () => {
     code: 'CX-261216-00001', created_at: '2026-12-16T13:05:00Z', created_by_name: 'Atendente Teste', channel: 'WHATSAPP',
     patient_name: 'Paciente Fictício', patient_registered: false, requester_name: null, phone: null, category_label: 'Equipamentos',
     reason_label: 'Troca', subcategory_label: null, detail_label: 'Concentrador', outcome_label: null, description: null, observation: null,
-    sector_name: null, status: 'PENDENTE', priority: 'ALTA', shift: 'DIURNO', orbita_protocol: null, conversation_code: 'AT-000001',
+    sector_name: null, status: 'NOVO', priority: 'ALTA', shift: 'DIURNO', orbita_protocol: null, conversation_code: 'AT-000001',
   });
   assert.match(txt, /16\/12\/2026 10:05/);
   assert.match(txt, /Classificação: Equipamentos › Troca › Concentrador/);
@@ -116,7 +116,7 @@ const T = (p: Partial<TicketRow>): TicketRow => ({
   id: `t${++seq}`, code: `CX-${seq}`, conversation_id: 'v1', conversation_code: 'AT-1', channel: 'WHATSAPP', created_at: '2026-12-15T13:00:00Z',
   created_by_name: 'Ana', shift: 'DIURNO', patient_id: null, patient_name: 'Paciente Fictício', patient_registered: true, age_group: 'ADULTOS',
   requester_name: null, category_label: 'Equipamentos', reason_label: 'Troca', subcategory_label: null, detail_label: null, outcome_label: null,
-  sector_name: null, priority: 'MEDIA', status: 'PENDENTE', out_of_scope: false, out_of_scope_sector: null, item: null, quantity: null,
+  sector_name: null, priority: 'MEDIA', status: 'NOVO', out_of_scope: false, out_of_scope_sector: null, item: null, quantity: null,
   specialty: null, call_kind: null, followup_due_at: null, followup_done_at: null, followup_assignee: null, related_ticket_id: null,
   orbita_protocol: null, orbita_registered_at: null, sla_due_at: null, resolved_at: null, registered_during: false, is_demo: false,
   category_code: 'EQUIPAMENTOS', reason_code: 'TROCA', is_clinical: false, ...p,
@@ -130,9 +130,9 @@ const C = (p: Partial<ConversationRow>): ConversationRow => ({
 test('indicadores consistentes: soma dos grupos = total; demo fora; abertos ≠ encerrados', () => {
   const tickets = [
     T({ conversation_id: 'v1' }),
-    T({ conversation_id: 'v1', category_label: 'Recarga', category_code: 'RECARGA', reason_code: 'ATRASO', status: 'RESOLVIDA', resolved_at: '2026-12-15T15:00:00Z' }),
+    T({ conversation_id: 'v1', category_label: 'Oxigenoterapia e recargas', category_code: 'OXIGENOTERAPIA', reason_code: 'ATRASO', status: 'RESOLVIDO', resolved_at: '2026-12-15T15:00:00Z' }),
     T({ conversation_id: 'v1', category_label: 'Experiência do paciente', category_code: 'EXPERIENCIA_DO_PACIENTE', reason_code: 'RECLAMACAO', related_ticket_id: 't1' }),
-    T({ conversation_id: 'v2', orbita_protocol: '123', status: 'AGUARDANDO_SETOR', out_of_scope: true, out_of_scope_sector: 'Faturamento' }),
+    T({ conversation_id: 'v2', orbita_protocol: '123', status: 'AGUARDANDO_PRESTADOR', out_of_scope: true, out_of_scope_sector: 'Faturamento' }),
     T({ conversation_id: 'v9', is_demo: true }),
   ];
   const convs = [C({ id: 'v1', tickets: 3 }), C({ id: 'v2', tickets: 1 }), C({ id: 'v3', tickets: 0, no_ticket_reason: 'Contato equivocado' }), C({ id: 'v4', status: 'ABERTA', closed_at: null }), C({ id: 'v9', tickets: 1, is_demo: true })];
@@ -145,7 +145,7 @@ test('indicadores consistentes: soma dos grupos = total; demo fora; abertos ≠ 
   assert.equal(col.abertas.length, 3);
   assert.equal(col.resolvidas.length, 1);
   assert.equal(col.noOrbita.length, 1, 'registrado no Órbita não é o mesmo que resolvido');
-  assert.equal(col.noOrbita[0].status, 'AGUARDANDO_SETOR');
+  assert.equal(col.noOrbita[0].status, 'AGUARDANDO_PRESTADOR');
   assert.equal(col.reclamacoes.length, 1);
   assert.equal(col.demandasNovas.length, 3, 'reclamação ligada à demanda original não conta como demanda nova');
   assert.equal(col.foraDaResponsabilidade.length, 1);
@@ -158,7 +158,7 @@ test('indicadores consistentes: soma dos grupos = total; demo fora; abertos ≠ 
   assert.equal(m.firstResponseMedian, 4);
   assert.equal(ticketsPerConversation(cv), 4 / 3, 'média por atendimento encerrado, contando os sem ticket');
 
-  const sector = filterConversations(convs, { ...NO_FILTER, category: 'Recarga' }, filterTickets(tickets, { ...NO_FILTER, category: 'Recarga' }));
+  const sector = filterConversations(convs, { ...NO_FILTER, category: 'Oxigenoterapia e recargas' }, filterTickets(tickets, { ...NO_FILTER, category: 'Oxigenoterapia e recargas' }));
   assert.deepEqual(sector.map((c) => c.id), ['v1']);
 
   const hm = heatmap(kept, (t) => t.created_at);
@@ -171,8 +171,8 @@ test('SLA vencido: aberto com prazo passado ou resolvido depois do prazo', () =>
   const c = collections([
     T({ sla_due_at: '2026-12-16T11:00:00Z' }),
     T({ sla_due_at: '2026-12-16T13:00:00Z' }),
-    T({ sla_due_at: '2026-12-16T11:00:00+00:00', status: 'RESOLVIDA', resolved_at: '2026-12-16T08:30:00-03:00' }),
-    T({ sla_due_at: '2026-12-16T11:00:00Z', status: 'RESOLVIDA', resolved_at: '2026-12-16T10:00:00Z' }),
+    T({ sla_due_at: '2026-12-16T11:00:00+00:00', status: 'RESOLVIDO', resolved_at: '2026-12-16T08:30:00-03:00' }),
+    T({ sla_due_at: '2026-12-16T11:00:00Z', status: 'RESOLVIDO', resolved_at: '2026-12-16T10:00:00Z' }),
   ], now);
   assert.equal(c.slaVencido.length, 2);
 });

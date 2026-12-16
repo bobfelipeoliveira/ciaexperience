@@ -112,7 +112,7 @@ export default function ConversationsPage() {
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [thread?.length]);
 
-  const waitLimit = Number(alerts?.config?.sem_resposta_min ?? 5);
+  const waitLimit = Number(alerts?.config?.sem_resposta_min ?? 10);
   const list = useMemo(() => (inbox ?? []).filter((c) => {
     if (filter === 'unread' && c.unread === 0) return false;
     if (filter === 'waiting' && !c.waiting_since) return false;

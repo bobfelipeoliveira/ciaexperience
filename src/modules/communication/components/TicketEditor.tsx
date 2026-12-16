@@ -152,8 +152,8 @@ export function TicketEditor({ ctx, draft, onChange, showPatient = false }: {
         <ChoiceChips label="Desfecho" required={req('desfecho')} value={d.outcome_id} options={toOpts(withCurrent(outcomes, d.outcome_id))}
           onChange={(v) => set({ outcome_id: v })} />
 
-        <ChoiceChips label="Situação da demanda" value={d.status ?? 'PENDENTE'} allowClear={false}
-          options={(Object.keys(STATUS) as TicketStatus[]).filter((s) => s !== 'CANCELADA' || d.id).map((s) => ({ value: s, label: STATUS[s].label }))}
+        <ChoiceChips label="Status operacional" value={d.status ?? 'NOVO'} allowClear={false}
+          options={(Object.keys(STATUS) as TicketStatus[]).filter((s) => s !== 'ENCERRADO' || d.id).map((s) => ({ value: s, label: STATUS[s].label }))}
           onChange={(v) => set({ status: v })} hint="Encerrar o atendimento não resolve a demanda: pendências continuam na central de acompanhamento." />
 
         <label className="row cx-toggle">

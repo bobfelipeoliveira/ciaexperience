@@ -23,12 +23,12 @@ const CHILD_KINDS: Record<NodeKind, NodeKind[]> = {
   DETALHAMENTO: [], DESFECHO: [], SEM_TICKET: [],
 };
 const MODULES: Record<string, string> = {
-  palliative_care: 'CIA CARE (jornada do paciente)', urine_collection: 'CIA LAB (coletas)', hospital_removals: 'Remoções Hospitalares', materials: 'Materiais e Recargas',
+  palliative_care: 'Acompanhamento Assistencial', urine_collection: 'Exames e Coletas', hospital_removals: 'Gestão de Remoções', materials: 'Gestão de Materiais', equipment: 'Gestão de Equipamentos',
 };
 const EXAMPLE_VARS: Record<string, string> = {
   solicitante: 'Maria (exemplo)', vinculo: 'filha', telefone: '(21) 90000-0000', paciente: 'Paciente Exemplo', canal: 'WhatsApp', data: '01/01/2027', hora: '10:00',
   categoria: 'Equipamentos', motivo: 'Troca', subcategoria: '', detalhamento: 'Concentrador', classificacao: 'Equipamentos › Troca › Concentrador',
-  desfecho: 'Encaminhado ao setor responsável', atendente: 'Atendente Exemplo',
+  desfecho: 'Encaminhamento', atendente: 'Atendente Exemplo',
 };
 
 export default function ClassificationsPage() {

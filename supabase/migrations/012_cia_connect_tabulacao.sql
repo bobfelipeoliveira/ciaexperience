@@ -31,15 +31,23 @@ on conflict do nothing;
 
 -- 2. Configurações (ajustáveis; valores marcados [VALIDAR] dependem da coordenação) --------
 insert into public.system_settings (key, value, description) values
+  ('cx.recurrence_days', '7'::jsonb, 'Reincidência: outro contato do mesmo telefone/paciente dentro deste número de dias.'),
   ('cx.tabulation_start', to_jsonb(now()),
    'CIA CONNECT: mensagens recebidas a partir deste momento entram nos atendimentos tabulados (as anteriores ficam só no histórico).'),
   ('cx.age_groups', '{"pediatria_ate": 17, "idosos_a_partir": 60}'::jsonb,
-   'Faixas etárias dos relatórios [VALIDAR]: PEDIATRIA até X anos; IDOSOS a partir de Y anos; o restante é ADULTOS.'),
-  ('cx.shifts', '{"diurno_inicio": 7, "noturno_inicio": 19}'::jsonb,
-   'Turnos [VALIDAR]: DIURNO das X h às Y h; NOTURNO das Y h às X h (horário de Brasília).'),
-  ('cx.alerts', '{"sem_resposta_min": 5, "escalar_min": 15, "repetir_som_seg": 30}'::jsonb,
-   'Alertas [VALIDAR]: minutos sem resposta para alertar, minutos para escalar à supervisão e intervalo do som.')
+   'Faixas etárias (definidas pela coordenação): PEDIATRIA 0 a 17 anos; ADULTOS 18 a 59; IDOSOS 60 ou mais.'),
+  ('cx.shifts', '{"diurno_inicio": 8, "noturno_inicio": 20}'::jsonb,
+   'Turnos (definidos pela coordenação): DIURNO das 08h às 20h; NOTURNO das 20h às 08h (horário de Brasília).'),
+  ('cx.alerts', '{"sem_resposta_min": 10, "escalar_min": 30, "repetir_som_seg": 30, "sla_resposta_min": 30}'::jsonb,
+   'Alertas (definidos pela coordenação): alerta após 10 min sem resposta, supervisão após 30 min, som a cada 30 s; SLA de resposta 30 min.')
 on conflict (key) do nothing;
+-- Valores definidos pela coordenação (atualiza também quem já tinha rodado a versão anterior desta migração)
+update public.system_settings set value = '{"diurno_inicio": 8, "noturno_inicio": 20}'::jsonb,
+       description = 'Turnos (definidos pela coordenação): DIURNO das 08h às 20h; NOTURNO das 20h às 08h (horário de Brasília).'
+ where key = 'cx.shifts' and value = '{"diurno_inicio": 7, "noturno_inicio": 19}'::jsonb;
+update public.system_settings set value = '{"sem_resposta_min": 10, "escalar_min": 30, "repetir_som_seg": 30, "sla_resposta_min": 30}'::jsonb,
+       description = 'Alertas (definidos pela coordenação): alerta após 10 min sem resposta, supervisão após 30 min, som a cada 30 s; SLA de resposta 30 min.'
+ where key = 'cx.alerts' and value = '{"sem_resposta_min": 5, "escalar_min": 15, "repetir_som_seg": 30}'::jsonb;
 
 create or replace function public.cx_setting(p_key text)
 returns jsonb language sql stable security definer
@@ -53,8 +61,8 @@ returns text language sql stable security definer
 set search_path = ''
 as $$
   with h as (select extract(hour from (p_at at time zone 'America/Sao_Paulo'))::int hr,
-                    coalesce((public.cx_setting('cx.shifts')->>'diurno_inicio')::int, 7) d,
-                    coalesce((public.cx_setting('cx.shifts')->>'noturno_inicio')::int, 19) n)
+                    coalesce((public.cx_setting('cx.shifts')->>'diurno_inicio')::int, 8) d,
+                    coalesce((public.cx_setting('cx.shifts')->>'noturno_inicio')::int, 20) n)
   select case when p_at is null then null when hr >= d and hr < n then 'DIURNO' else 'NOTURNO' end from h
 $$;
 
@@ -85,7 +93,7 @@ create table if not exists public.cx_classifications (
   required_fields  text[] not null default '{}',
   extra_fields     text[] not null default '{}',
   template         text check (char_length(template) <= 2000),
-  linked_module    text check (linked_module in ('palliative_care','urine_collection','hospital_removals','materials')),
+  linked_module    text check (linked_module in ('palliative_care','urine_collection','hospital_removals','materials','equipment')),
   is_clinical      boolean not null default false,
   needs_validation boolean not null default false,     -- "a validar pela coordenação"
   legacy_ref       text check (char_length(legacy_ref) <= 120),   -- origem reaproveitada (ex.: care_events.INTERCORRENCIA)
@@ -181,6 +189,16 @@ create table if not exists public.cx_conversations (
 create unique index if not exists cxconv_one_open on public.cx_conversations (contact_key) where status = 'ABERTA' and contact_key is not null;
 create index if not exists cxconv_contact_idx on public.cx_conversations (contact_key, opened_at desc);
 create index if not exists cxconv_opened_idx on public.cx_conversations (opened_at);
+-- Gestão do atendimento: fila (setor), profissional responsável e prioridade
+alter table public.cx_conversations add column if not exists queue_sector_id uuid references public.sectors(id) on delete set null;
+alter table public.cx_conversations add column if not exists assigned_to uuid references auth.users(id) on delete set null;
+alter table public.cx_conversations add column if not exists assigned_name text;
+alter table public.cx_conversations add column if not exists assigned_at timestamptz;
+alter table public.cx_conversations add column if not exists priority text not null default 'MEDIA';
+do $$ begin
+  alter table public.cx_conversations add constraint cxconv_priority_ok check (priority in ('BAIXA','MEDIA','ALTA','URGENTE'));
+exception when duplicate_object then null; end $$;
+create index if not exists cxconv_assigned_idx on public.cx_conversations (assigned_to) where status = 'ABERTA';
 
 -- 6. Tickets -------------------------------------------------------------
 create sequence if not exists public.cx_ticket_seq;
@@ -212,7 +230,7 @@ create table if not exists public.cx_tickets (
   sector_id             uuid references public.sectors(id) on delete set null,
   sector_name           text,
   priority              text not null default 'MEDIA' check (priority in ('BAIXA','MEDIA','ALTA','URGENTE')),
-  status                text not null default 'PENDENTE' check (status in ('ENCAMINHADA','PENDENTE','AGUARDANDO_RETORNO','AGUARDANDO_SETOR','RESOLVIDA','CANCELADA')),
+  status                text not null default 'NOVO' check (status in ('NOVO','EM_ATENDIMENTO','AGUARDANDO_RETORNO','AGUARDANDO_PRESTADOR','EM_ACOMPANHAMENTO','RESOLVIDO','ENCERRADO')),
   sla_due_at            timestamptz,
   out_of_scope          boolean not null default false,       -- DEMANDA FORA DA RESPONSABILIDADE DA INTERCORRÊNCIA
   out_of_scope_sector_id uuid references public.sectors(id) on delete set null,
@@ -247,8 +265,26 @@ create table if not exists public.cx_tickets (
   constraint cxt_patient_ok check (not patient_registered or patient_id is not null)
 );
 create index if not exists cxt_conv_idx on public.cx_tickets (conversation_id);
+-- Atualização segura de quem já tinha rodado a versão anterior desta migração (status antigos → novos)
+do $$ begin
+  if exists (select 1 from pg_constraint where conname = 'cx_tickets_status_check'
+              and pg_get_constraintdef(oid) like '%ENCAMINHADA%') then
+    alter table public.cx_tickets drop constraint cx_tickets_status_check;
+    update public.cx_tickets set status = case status when 'ENCAMINHADA' then 'EM_ACOMPANHAMENTO' when 'PENDENTE' then 'NOVO'
+      when 'AGUARDANDO_SETOR' then 'AGUARDANDO_PRESTADOR' when 'RESOLVIDA' then 'RESOLVIDO' when 'CANCELADA' then 'ENCERRADO' else status end;
+    alter table public.cx_tickets alter column status set default 'NOVO';
+    alter table public.cx_tickets add constraint cx_tickets_status_check
+      check (status in ('NOVO','EM_ATENDIMENTO','AGUARDANDO_RETORNO','AGUARDANDO_PRESTADOR','EM_ACOMPANHAMENTO','RESOLVIDO','ENCERRADO'));
+  end if;
+  if exists (select 1 from pg_constraint where conname = 'cx_classifications_linked_module_check'
+              and pg_get_constraintdef(oid) not like '%equipment%') then
+    alter table public.cx_classifications drop constraint cx_classifications_linked_module_check;
+    alter table public.cx_classifications add constraint cx_classifications_linked_module_check
+      check (linked_module in ('palliative_care','urine_collection','hospital_removals','materials','equipment'));
+  end if;
+end $$;
 create index if not exists cxt_created_idx on public.cx_tickets (created_at);
-create index if not exists cxt_open_idx on public.cx_tickets (status) where deleted_at is null and status not in ('RESOLVIDA','CANCELADA');
+create index if not exists cxt_open_idx on public.cx_tickets (status) where deleted_at is null and status not in ('RESOLVIDO','ENCERRADO');
 create index if not exists cxt_patient_idx on public.cx_tickets (patient_id, created_at desc);
 create index if not exists cxt_followup_idx on public.cx_tickets (followup_due_at) where followup_done_at is null and deleted_at is null;
 
@@ -363,12 +399,14 @@ $$;
 grant execute on function public.cx_effective_config(uuid[]) to authenticated;
 
 -- 9. Caixa de entrada com informações do atendimento ----------------------
+drop function if exists public.cx_inbox();
 create or replace function public.cx_inbox()
 returns table (contact_key text, contact_name text, wa_id text, user_id text, username text,
                last_at timestamptz, last_preview text, last_direction text, unread int,
                last_inbound_at timestamptz, window_open boolean,
                conversation_id uuid, conversation_code text, opened_at timestamptz, waiting_since timestamptz,
-               tickets int, open_tickets int, patient_name text)
+               tickets int, open_tickets int, patient_name text,
+               queue_sector_id uuid, queue_name text, assigned_to uuid, assigned_name text, priority text, recent_contacts int)
 language plpgsql volatile security definer
 set search_path = ''
 as $$
@@ -382,8 +420,12 @@ begin
          c.id, c.code, c.opened_at,
          case when c.id is not null then public.cx_waiting_since(i.contact_key, c.opened_at) end,
          (select count(*)::int from public.cx_tickets t where t.conversation_id = c.id and t.deleted_at is null),
-         (select count(*)::int from public.cx_tickets t where t.conversation_id = c.id and t.deleted_at is null and t.status not in ('RESOLVIDA','CANCELADA')),
-         coalesce((select p.full_name from public.patients p where p.id = c.patient_id), c.patient_name_free)
+         (select count(*)::int from public.cx_tickets t where t.conversation_id = c.id and t.deleted_at is null and t.status not in ('RESOLVIDO','ENCERRADO')),
+         coalesce((select p.full_name from public.patients p where p.id = c.patient_id), c.patient_name_free),
+         c.queue_sector_id, (select s.name from public.sectors s where s.id = c.queue_sector_id), c.assigned_to, c.assigned_name, c.priority,
+         -- reincidência: outros atendimentos do mesmo contato nos últimos N dias (cx.recurrence_days, padrão 7)
+         (select count(*)::int from public.cx_conversations o where o.contact_key = i.contact_key and o.id is distinct from c.id
+            and o.opened_at > now() - make_interval(days => coalesce((public.cx_setting('cx.recurrence_days'))::int, 7)))
     from public.connect_inbox() i
     left join public.cx_conversations c on c.contact_key = i.contact_key and c.status = 'ABERTA';
 end $$;
@@ -546,7 +588,7 @@ begin
   end if;
 
   v_status := coalesce(nullif(p->>'status', ''), v_old.status,
-                       case when nullif(p->>'followup_due_at', '') is not null then 'AGUARDANDO_RETORNO' else 'PENDENTE' end);
+                       case when nullif(p->>'followup_due_at', '') is not null then 'AGUARDANDO_RETORNO' else 'NOVO' end);
   select name into v_sector from public.sectors where id = coalesce(nullif(p->>'sector_id', '')::uuid, (v_cfg->>'sector_id')::uuid);
   select name into v_oos_sector from public.sectors where id = nullif(p->>'out_of_scope_sector_id', '')::uuid;
   select full_name into v_assignee from public.profiles where id = nullif(p->>'followup_assignee_id', '')::uuid and status = 'approved';
@@ -601,7 +643,7 @@ begin
     followup_assignee = v_assignee,
     related_ticket_id = nullif(p->>'related_ticket_id', '')::uuid,
     external_ref = left(nullif(btrim(p->>'external_ref'), ''), 80),
-    resolved_at = case when v_status = 'RESOLVIDA' then coalesce(t.resolved_at, v_now) else null end,
+    resolved_at = case when v_status = 'RESOLVIDO' then coalesce(t.resolved_at, v_now) else null end,
     updated_at = v_now, updated_by = auth.uid()
   where t.id = v_id
   returning * into v_t;
@@ -625,11 +667,11 @@ as $$
 declare v_old text;
 begin
   perform public.cx_require('connect.tabulate');
-  if p_status not in ('ENCAMINHADA','PENDENTE','AGUARDANDO_RETORNO','AGUARDANDO_SETOR','RESOLVIDA','CANCELADA') then raise exception 'Status inválido.'; end if;
+  if p_status not in ('NOVO','EM_ATENDIMENTO','AGUARDANDO_RETORNO','AGUARDANDO_PRESTADOR','EM_ACOMPANHAMENTO','RESOLVIDO','ENCERRADO') then raise exception 'Status inválido.'; end if;
   select status into v_old from public.cx_tickets where id = p_id and deleted_at is null for update;
   if not found then raise exception 'Ticket não encontrado.'; end if;
   update public.cx_tickets set status = p_status, updated_at = now(), updated_by = auth.uid(),
-         resolved_at = case when p_status = 'RESOLVIDA' then coalesce(resolved_at, now()) else null end
+         resolved_at = case when p_status = 'RESOLVIDO' then coalesce(resolved_at, now()) else null end
    where id = p_id;
   perform public.cx_log(p_id, (select conversation_id from public.cx_tickets where id = p_id), 'STATUS',
     jsonb_strip_nulls(jsonb_build_object('de', v_old, 'para', p_status, 'nota', left(p_note, 500))));
@@ -733,7 +775,7 @@ begin
   perform public.cx_log(null, p_conv, 'ATENDIMENTO_ENCERRADO',
     jsonb_strip_nulls(jsonb_build_object('tickets', v_n, 'sem_ticket', v_conv.no_ticket_reason)));
   return to_jsonb(v_conv) || jsonb_build_object('tickets', v_n,
-    'pendentes', (select count(*) from public.cx_tickets where conversation_id = p_conv and deleted_at is null and status not in ('RESOLVIDA','CANCELADA')));
+    'pendentes', (select count(*) from public.cx_tickets where conversation_id = p_conv and deleted_at is null and status not in ('RESOLVIDO','ENCERRADO')));
 end $$;
 
 -- Reabrir (coordenação), caso tenha sido encerrado por engano
@@ -759,29 +801,34 @@ create or replace function public.cx_alerts()
 returns jsonb language plpgsql volatile security definer
 set search_path = ''
 as $$
-declare v_cfg jsonb := coalesce(public.cx_setting('cx.alerts'), '{}'); v_wait int; v_esc int;
+declare v_cfg jsonb := coalesce(public.cx_setting('cx.alerts'), '{}'); v_wait int; v_esc int; v_sla int;
 begin
   perform public.cx_require('connect.view');
   perform public.cx_sync_conversations();
-  v_wait := coalesce((v_cfg->>'sem_resposta_min')::int, 5);
-  v_esc := coalesce((v_cfg->>'escalar_min')::int, 15);
+  v_wait := coalesce((v_cfg->>'sem_resposta_min')::int, 10);
+  v_esc := coalesce((v_cfg->>'escalar_min')::int, 30);
+  v_sla := coalesce((v_cfg->>'sla_resposta_min')::int, 30);
   return jsonb_build_object(
     'config', v_cfg,
     'waiting', coalesce((select jsonb_agg(w order by w.waiting_since) from (
         select c.id conversation_id, c.code, c.contact_key, c.requester_name, ws.at waiting_since,
                floor(extract(epoch from now() - ws.at) / 60)::int minutes,
-               ws.at < now() - make_interval(mins => v_esc) escalated
+               ws.at < now() - make_interval(mins => v_esc) escalated,
+               ws.at < now() - make_interval(mins => v_sla) sla_breached
           from public.cx_conversations c
           cross join lateral (select public.cx_waiting_since(c.contact_key, c.opened_at) at) ws
          where c.status = 'ABERTA' and c.channel = 'WHATSAPP' and ws.at is not null
            and ws.at < now() - make_interval(mins => v_wait)) w), '[]'),
-    'sla_overdue', (select count(*) from public.cx_tickets where deleted_at is null and status not in ('RESOLVIDA','CANCELADA')
+    'msg_sla_overdue', (select count(*) from public.cx_conversations c
+          cross join lateral (select public.cx_waiting_since(c.contact_key, c.opened_at) at) ws
+         where c.status = 'ABERTA' and c.channel = 'WHATSAPP' and ws.at < now() - make_interval(mins => v_sla)),
+    'sla_overdue', (select count(*) from public.cx_tickets where deleted_at is null and status not in ('RESOLVIDO','ENCERRADO')
                      and sla_due_at < now()),
     'followups_overdue', (select count(*) from public.cx_tickets where deleted_at is null and followup_done_at is null
-                     and followup_due_at < now() and status not in ('RESOLVIDA','CANCELADA')),
+                     and followup_due_at < now() and status not in ('RESOLVIDO','ENCERRADO')),
     'my_followups_overdue', (select count(*) from public.cx_tickets where deleted_at is null and followup_done_at is null
-                     and followup_due_at < now() and followup_assignee_id = auth.uid() and status not in ('RESOLVIDA','CANCELADA')),
-    'open_tickets', (select count(*) from public.cx_tickets where deleted_at is null and status not in ('RESOLVIDA','CANCELADA')),
+                     and followup_due_at < now() and followup_assignee_id = auth.uid() and status not in ('RESOLVIDO','ENCERRADO')),
+    'open_tickets', (select count(*) from public.cx_tickets where deleted_at is null and status not in ('RESOLVIDO','ENCERRADO')),
     'supervisor', public.has_cap('communication', 'connect.manage'),
     'now', now());
 end $$;
@@ -1070,54 +1117,79 @@ create or replace function pg_temp.cx_mot(p_cat text, p_code text) returns uuid 
 do $seed$
 declare v_int uuid := (select id from public.sectors where lower(name) = 'intercorrência');
 begin
-  if exists (select 1 from public.cx_classifications) then return; end if;   -- semeia uma única vez
+  -- Idempotente: só acrescenta o que falta (não reativa o que a coordenação desativou nem altera nomes editados)
 
+  -- Grupos definidos pela coordenação (ordem da lista) + grupos já existentes da tabulação
   insert into public.cx_classifications (kind, code, label, sort_order, priority, is_clinical, linked_module, legacy_ref,
                                          required_fields, extra_fields, needs_validation, sector_id) values
-    ('CATEGORIA','EQUIPAMENTOS','Equipamentos',10,'MEDIA',false,null,null,'{paciente,detalhamento,desfecho}','{}',false,null),
-    ('CATEGORIA','RECARGA','Recarga',20,'MEDIA',false,'materials','modules.materials','{paciente,desfecho}','{}',false,null),
-    ('CATEGORIA','ATENDIMENTO_CLINICO','Atendimento clínico',30,'ALTA',true,'palliative_care','care_events.INTERCORRENCIA','{paciente,desfecho}','{}',true,v_int),
-    ('CATEGORIA','MATERIAIS_E_MEDICAMENTOS','Materiais e medicamentos',40,'MEDIA',false,'materials','modules.materials','{paciente,desfecho}','{item,quantidade}',false,null),
-    ('CATEGORIA','ESCALA','Escala',50,'MEDIA',false,null,null,'{paciente,desfecho}','{especialidade}',false,null),
-    ('CATEGORIA','VISITAS_ASSISTENCIAIS','Visitas assistenciais',60,'MEDIA',false,'palliative_care','care_events.VISITA','{paciente,especialidade,desfecho}','{}',false,null),
-    ('CATEGORIA','EXAMES_E_COLETAS','Exames e coletas',70,'MEDIA',false,'urine_collection','urine_collection_requests','{paciente,desfecho}','{referencia_externa}',false,null),
-    ('CATEGORIA','REMOCOES','Remoções',80,'MEDIA',false,'hospital_removals','care_events.REMOCAO','{paciente,desfecho}','{referencia_externa}',false,null),
-    ('CATEGORIA','ORIENTACOES','Orientações',90,'BAIXA',false,null,'care_events.ORIENTACAO','{desfecho}','{}',false,null),
-    ('CATEGORIA','ATENDIMENTO_INDEVIDO','Atendimento indevido',100,'BAIXA',false,null,null,'{setor_responsavel}','{}',false,null),
-    ('CATEGORIA','TELEFONIA','Telefonia',110,'MEDIA',false,null,'care_events.CONTATO_FAMILIAR','{tipo_ligacao}','{}',false,null),
-    ('CATEGORIA','EXPERIENCIA_DO_PACIENTE','Experiência do paciente',120,'MEDIA',false,null,null,'{observacao}','{demanda_relacionada}',false,null);
+    ('CATEGORIA','CLINICA','Clínica',10,'ALTA',true,'palliative_care','care_events.INTERCORRENCIA','{paciente,desfecho}','{}',true,v_int),
+    ('CATEGORIA','DISPOSITIVOS','Dispositivos',20,'ALTA',true,'palliative_care',null,'{paciente,desfecho}','{}',true,v_int),
+    ('CATEGORIA','CURATIVOS','Avaliação e troca de curativos',30,'MEDIA',true,'palliative_care',null,'{paciente,desfecho}','{}',true,v_int),
+    ('CATEGORIA','EQUIPAMENTOS','Equipamentos',40,'MEDIA',false,'equipment',null,'{paciente,detalhamento,desfecho}','{}',false,null),
+    ('CATEGORIA','OXIGENOTERAPIA','Oxigenoterapia e recargas',50,'ALTA',false,'equipment',null,'{paciente,desfecho}','{}',false,null),
+    ('CATEGORIA','MEDICAMENTOS','Medicamentos',60,'MEDIA',false,'materials',null,'{paciente,desfecho}','{item,quantidade}',false,null),
+    ('CATEGORIA','MATERIAIS','Materiais',70,'MEDIA',false,'materials',null,'{paciente,desfecho}','{item,quantidade}',false,null),
+    ('CATEGORIA','EXAMES_E_COLETAS','Exames e coletas',80,'MEDIA',false,'urine_collection','urine_collection_requests','{paciente,desfecho}','{referencia_externa}',false,null),
+    ('CATEGORIA','REMOCOES','Remoções',90,'ALTA',false,'hospital_removals','rm_removals','{paciente,desfecho}','{referencia_externa}',false,null),
+    ('CATEGORIA','APOIO_INTERCORRENCIA','Apoio Intercorrência',100,'MEDIA',false,null,null,'{desfecho}','{}',false,v_int),
+    ('CATEGORIA','ESCALA_ASSISTENCIAL','Escala assistencial',110,'MEDIA',false,null,null,'{paciente,desfecho}','{especialidade}',false,null),
+    ('CATEGORIA','ATUALIZACAO_ASSISTENCIAL','Atualização assistencial',120,'ALTA',false,'palliative_care',null,'{paciente,desfecho}','{}',false,null),
+    ('CATEGORIA','DEMANDAS_ADMINISTRATIVAS','Demandas administrativas',130,'BAIXA',false,null,null,'{desfecho}','{}',false,null),
+    ('CATEGORIA','VISITAS_ASSISTENCIAIS','Visitas assistenciais',140,'MEDIA',false,'palliative_care','care_events.VISITA','{paciente,especialidade,desfecho}','{}',false,null),
+    ('CATEGORIA','ORIENTACOES','Orientações',150,'BAIXA',false,null,'care_events.ORIENTACAO','{desfecho}','{}',false,null),
+    ('CATEGORIA','ATENDIMENTO_INDEVIDO','Atendimento indevido',160,'BAIXA',false,null,null,'{setor_responsavel}','{}',false,null),
+    ('CATEGORIA','TELEFONIA','Telefonia',170,'MEDIA',false,null,'care_events.CONTATO_FAMILIAR','{tipo_ligacao}','{}',false,null),
+    ('CATEGORIA','EXPERIENCIA_DO_PACIENTE','Experiência do paciente',180,'MEDIA',false,null,null,'{observacao}','{demanda_relacionada}',false,null)
+  on conflict do nothing;
+  -- Grupos da versão anterior substituídos pela nova estrutura: desativados (o histórico continua igual)
+  update public.cx_classifications set active = false
+   where active and ((kind = 'CATEGORIA' and parent_id is null and code in ('RECARGA','ATENDIMENTO_CLINICO','MATERIAIS_E_MEDICAMENTOS','ESCALA'))
+      or (kind = 'DESFECHO' and code in ('RESOLVIDO_NO_ATENDIMENTO','ORIENTACAO_REALIZADA','ENCAMINHADO_AO_SETOR_RESPONSAVEL','AGUARDANDO_RETORNO','AGUARDANDO_OUTRO_SETOR','SEM_RESOLUCAO_NO_MOMENTO')));
+
+  -- Clínica: grupos e detalhamentos RELATADOS pelo contato (não são diagnóstico nem conduta) — "A validar"
+  perform pg_temp.cx_seed(pg_temp.cx_cat('CLINICA'), 'MOTIVO', array['Alterações respiratórias','Alterações neurológicas','Alterações cardiovasculares','Alterações gastrointestinais','Alterações geniturinárias','Alterações infecciosas','Alterações dermatológicas','Dor','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','ALTERACOES_RESPIRATORIAS'), 'DETALHAMENTO', array['Falta de ar relatada','Tosse ou secreção','Queda de saturação relatada','Alteração no uso de oxigênio','Engasgo ou broncoaspiração relatada','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','ALTERACOES_NEUROLOGICAS'), 'DETALHAMENTO', array['Sonolência ou rebaixamento relatado','Convulsão relatada','Agitação ou confusão','Queda','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','ALTERACOES_CARDIOVASCULARES'), 'DETALHAMENTO', array['Alteração de pressão relatada','Alteração de batimentos relatada','Inchaço','Dor no peito relatada','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','ALTERACOES_GASTROINTESTINAIS'), 'DETALHAMENTO', array['Vômitos','Diarreia','Intestino preso','Sangramento digestivo relatado','Barriga distendida','Recusa alimentar','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','ALTERACOES_GENITURINARIAS'), 'DETALHAMENTO', array['Alteração na urina (cor, cheiro ou volume)','Dificuldade para urinar relatada','Sangue na urina relatado','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','ALTERACOES_INFECCIOSAS'), 'DETALHAMENTO', array['Febre relatada','Secreção em ferida ou inserção','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','ALTERACOES_DERMATOLOGICAS'), 'DETALHAMENTO', array['Lesão por pressão','Ferida ou lesão de pele','Coceira ou vermelhidão','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_mot('CLINICA','DOR'), 'DETALHAMENTO', array['Dor nova','Dor intensa relatada','Dor sem melhora com a medicação prescrita','Outros'], true);
+
+  -- Dispositivos (o motivo é o dispositivo; o detalhamento, a ocorrência relatada)
+  perform pg_temp.cx_seed(pg_temp.cx_cat('DISPOSITIVOS'), 'MOTIVO', array['GTT','TQT','CVD','CVA','Acesso venoso','Hipodermóclise'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_cat('DISPOSITIVOS'), 'DETALHAMENTO', array['Saída acidental','Obstrução','Vazamento','Sangramento no local','Sinais no local de inserção relatados','Troca ou reposição','Orientação de manuseio','Outros'], true);
+  update public.cx_classifications set legacy_ref = 'urine_collection.collection_method'
+   where kind = 'MOTIVO' and code in ('CVD','CVA') and parent_id = pg_temp.cx_cat('DISPOSITIVOS');
+
+  perform pg_temp.cx_seed(pg_temp.cx_cat('CURATIVOS'), 'MOTIVO', array['Avaliação de curativo','Troca de curativo','Curativo descolado ou saturado','Falta de material para curativo','Orientação','Outros'], true);
+  perform pg_temp.cx_seed(pg_temp.cx_cat('CURATIVOS'), 'DETALHAMENTO', array['Lesão por pressão','Ferida operatória','Úlcera','Inserção de dispositivo','Outros'], true);
 
   perform pg_temp.cx_seed(pg_temp.cx_cat('EQUIPAMENTOS'), 'MOTIVO', array['Solicitação','Troca','Manutenção','Não entregue','Atraso','Retirada','Orientação','Reincidência']);
   perform pg_temp.cx_seed(pg_temp.cx_cat('EQUIPAMENTOS'), 'DETALHAMENTO', array['Concentrador','Aspirador','Cama hospitalar','Ventilador mecânico','BIPAP','CPAP','Oxímetro','Bomba de infusão','Cadeira de rodas','Cadeira de banho','Colchão pneumático','Nebulizador','Outros']);
 
-  perform pg_temp.cx_seed(pg_temp.cx_cat('RECARGA'), 'MOTIVO', array['Solicitação','Previsão','Atraso','Não realizada','Oxigênio próximo do fim','Problema no cilindro','Orientação']);
+  perform pg_temp.cx_seed(pg_temp.cx_cat('OXIGENOTERAPIA'), 'MOTIVO', array['Solicitação de recarga','Previsão','Atraso','Recarga não realizada','Oxigênio próximo do fim','Problema no cilindro','Problema no concentrador','Orientação']);
+  perform pg_temp.cx_seed(pg_temp.cx_cat('OXIGENOTERAPIA'), 'DETALHAMENTO', array['Cilindro','Concentrador','Oxigênio portátil','Outros']);
 
-  -- Atendimento clínico: grupos (motivos) e detalhamentos operacionais RELATADOS (não são diagnósticos) [VALIDAR]
-  perform pg_temp.cx_seed(pg_temp.cx_cat('ATENDIMENTO_CLINICO'), 'MOTIVO', array['Alterações respiratórias','Alterações neurológicas','Alterações cardiovasculares','Alterações gastrointestinais','Alterações geniturinárias','Alterações infecciosas','Alterações dermatológicas','Dor','Dispositivos','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','ALTERACOES_RESPIRATORIAS'), 'DETALHAMENTO', array['Falta de ar relatada','Tosse ou secreção','Queda de saturação relatada','Alteração no uso de oxigênio','Engasgo ou broncoaspiração relatada','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','ALTERACOES_NEUROLOGICAS'), 'DETALHAMENTO', array['Sonolência ou rebaixamento relatado','Convulsão relatada','Agitação ou confusão','Queda','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','ALTERACOES_CARDIOVASCULARES'), 'DETALHAMENTO', array['Alteração de pressão relatada','Alteração de batimentos relatada','Inchaço','Dor no peito relatada','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','ALTERACOES_GASTROINTESTINAIS'), 'DETALHAMENTO', array['Vômitos','Diarreia','Intestino preso','Sangramento digestivo relatado','Barriga distendida','Recusa alimentar','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','ALTERACOES_GENITURINARIAS'), 'DETALHAMENTO', array['Alteração na urina (cor, cheiro ou volume)','Dificuldade para urinar relatada','Sangue na urina relatado','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','ALTERACOES_INFECCIOSAS'), 'DETALHAMENTO', array['Febre relatada','Secreção em ferida ou inserção','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','ALTERACOES_DERMATOLOGICAS'), 'DETALHAMENTO', array['Lesão por pressão','Ferida ou lesão de pele','Coceira ou vermelhidão','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','DOR'), 'DETALHAMENTO', array['Dor nova','Dor intensa relatada','Dor sem melhora com a medicação prescrita','Outros'], true);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','DISPOSITIVOS'), 'SUBCATEGORIA', array['GTT','TQT','CVD','CVA','Acessos']);
-  perform pg_temp.cx_seed(pg_temp.cx_mot('ATENDIMENTO_CLINICO','DISPOSITIVOS'), 'DETALHAMENTO', array['Saída acidental','Obstrução','Vazamento','Sangramento no local','Troca ou reposição','Orientação de manuseio','Outros'], true);
-  update public.cx_classifications set legacy_ref = 'urine_collection.collection_method'
-   where kind = 'SUBCATEGORIA' and code in ('CVD','CVA');
-
-  perform pg_temp.cx_seed(pg_temp.cx_cat('MATERIAIS_E_MEDICAMENTOS'), 'MOTIVO', array['Não entregue','Entrega parcial','Acréscimo','Atraso','Divergência','Troca','Solicitação','Previsão','Orientação','Reincidência']);
-  perform pg_temp.cx_seed(pg_temp.cx_cat('MATERIAIS_E_MEDICAMENTOS'), 'DETALHAMENTO', array['Material','Medicamento','Dieta','Outros']);
-
-  perform pg_temp.cx_seed(pg_temp.cx_cat('ESCALA'), 'MOTIVO', array['Paciente sem técnica','Atraso profissional','Falta profissional','Solicitação de cobertura','Troca de profissional','Previsão de chegada','Abandono de plantão relatado','Reclamação','Transferência sem sucesso']);
-
-  perform pg_temp.cx_seed(pg_temp.cx_cat('VISITAS_ASSISTENCIAIS'), 'MOTIVO', array['Previsão','Atraso','Visita não realizada','Solicitação','Reagendamento','Cancelamento','Reclamação']);
+  perform pg_temp.cx_seed(pg_temp.cx_cat('MEDICAMENTOS'), 'MOTIVO', array['Não entregue','Entrega parcial','Acréscimo','Atraso','Divergência','Troca','Solicitação','Previsão','Orientação','Reincidência']);
+  perform pg_temp.cx_seed(pg_temp.cx_cat('MATERIAIS'), 'MOTIVO', array['Não entregue','Entrega parcial','Acréscimo','Atraso','Divergência','Troca','Solicitação','Previsão','Orientação','Reincidência']);
+  perform pg_temp.cx_seed(pg_temp.cx_cat('MATERIAIS'), 'DETALHAMENTO', array['Curativos','Sondas e cateteres','Dieta','Higiene','Outros']);
 
   perform pg_temp.cx_seed(pg_temp.cx_cat('EXAMES_E_COLETAS'), 'MOTIVO', array['Solicitação','Previsão','Atraso','Não realizado','Resultado','Recoleta','Ausência de material','Orientação']);
   perform pg_temp.cx_seed(pg_temp.cx_cat('EXAMES_E_COLETAS'), 'DETALHAMENTO', array['Urina (CVA)','Urina (CVD)','Sangue','Outros exames']);
 
   perform pg_temp.cx_seed(pg_temp.cx_cat('REMOCOES'), 'MOTIVO', array['Solicitação','Previsão','Atraso','Ida','Retorno','Internação','Cancelamento','Orientação','Desfecho']);
+
+  perform pg_temp.cx_seed(pg_temp.cx_cat('APOIO_INTERCORRENCIA'), 'MOTIVO', array['Apoio à equipe assistencial','Contato com prestador','Contato com operadora','Contato com a família','Busca de informação','Outros']);
+
+  perform pg_temp.cx_seed(pg_temp.cx_cat('ESCALA_ASSISTENCIAL'), 'MOTIVO', array['Paciente sem técnica','Atraso profissional','Falta profissional','Solicitação de cobertura','Troca de profissional','Previsão de chegada','Abandono de plantão relatado','Reclamação','Transferência sem sucesso']);
+
+  perform pg_temp.cx_seed(pg_temp.cx_cat('ATUALIZACAO_ASSISTENCIAL'), 'MOTIVO', array['Óbito','Hospitalização','Alta hospitalar','Alta do Home Care']);
+
+  perform pg_temp.cx_seed(pg_temp.cx_cat('DEMANDAS_ADMINISTRATIVAS'), 'MOTIVO', array['Documentação','Autorização da operadora','Agendamento','Cadastro','Faturamento','Outros']);
+
+  perform pg_temp.cx_seed(pg_temp.cx_cat('VISITAS_ASSISTENCIAIS'), 'MOTIVO', array['Previsão','Atraso','Visita não realizada','Solicitação','Reagendamento','Cancelamento','Reclamação']);
 
   perform pg_temp.cx_seed(pg_temp.cx_cat('ORIENTACOES'), 'MOTIVO', array['Administrativa','Assistencial','Fluxo de atendimento','Equipamentos','Continuidade do cuidado','Cuidados paliativos','Informações gerais']);
 
@@ -1128,10 +1200,8 @@ begin
 
   perform pg_temp.cx_seed(pg_temp.cx_cat('EXPERIENCIA_DO_PACIENTE'), 'MOTIVO', array['Reclamação','Elogio','Sugestão','Insatisfação','Reincidência','Acolhimento']);
 
-  -- Desfechos gerais (servem a todas as categorias)
-  perform pg_temp.cx_seed(null, 'DESFECHO', array['Resolvido no atendimento','Orientação realizada','Encaminhado ao setor responsável','Aguardando retorno','Aguardando outro setor','Sem resolução no momento']);
-  -- Desfechos assistenciais REALIZADOS por pessoas (registro, não conduta automática) [VALIDAR]
-  perform pg_temp.cx_seed(pg_temp.cx_cat('ATENDIMENTO_CLINICO'), 'DESFECHO', array['Orientação assistencial realizada pela enfermagem','Encaminhado ao enfermeiro de plantão','Encaminhado ao médico de plantão','Visita solicitada','Remoção solicitada','Família orientada a acionar o serviço de emergência'], true);
+  -- Desfechos (definidos pela coordenação; valem para todas as categorias)
+  perform pg_temp.cx_seed(null, 'DESFECHO', array['Resolvido por orientação','Atendimento presencial','Atendimento médico','Remoção','Hospitalização','Alta hospitalar','Alta do Home Care','Óbito','Encaminhamento','Cancelamento','Recusa','Contato sem sucesso']);
 
   -- Encerramento sem ticket
   perform pg_temp.cx_seed(null, 'SEM_TICKET', array['Mensagem duplicada','Agradecimento ou encerramento cordial','Contato equivocado','Sem demanda','Teste interno','Outro']);

@@ -1,6 +1,6 @@
 /** CIA CONNECT — tabulação, tickets, pendências e classificações (somente funções do banco com permissão). */
 import { supabase } from '../../../core/supabase';
-import type { ClassNode, Phrase, TicketDraft } from '../domain/tabulation';
+import { OPEN_STATUSES, type ClassNode, type Phrase, type TicketDraft } from '../domain/tabulation';
 import type { ConversationRow, TicketRow } from '../domain/reports';
 import type { InboxRow } from './connect';
 import { loadInbox } from './connect';
@@ -42,10 +42,10 @@ export interface Ticket {
 
 export interface QuickReply { id: string; script_group: string; category_id: string | null; title: string; body: string; sort_order: number; active: boolean; needs_validation: boolean }
 export interface Sector { id: string; name: string; active: boolean }
-export interface WaitingItem { conversation_id: string; code: string; contact_key: string; requester_name: string | null; waiting_since: string; minutes: number; escalated: boolean }
+export interface WaitingItem { conversation_id: string; code: string; contact_key: string; requester_name: string | null; waiting_since: string; minutes: number; escalated: boolean; sla_breached?: boolean }
 export interface Alerts {
-  config: { sem_resposta_min?: number; escalar_min?: number; repetir_som_seg?: number };
-  waiting: WaitingItem[]; sla_overdue: number; followups_overdue: number; my_followups_overdue: number; open_tickets: number; supervisor: boolean; now: string;
+  config: { sem_resposta_min?: number; escalar_min?: number; repetir_som_seg?: number; sla_resposta_min?: number };
+  waiting: WaitingItem[]; msg_sla_overdue?: number; sla_overdue: number; followups_overdue: number; my_followups_overdue: number; open_tickets: number; supervisor: boolean; now: string;
 }
 
 const isMissingFn = (e: unknown) => {
@@ -142,7 +142,7 @@ export async function ticketHistory(id: string) {
 /** Central de acompanhamento: tickets em aberto (inclusive de atendimentos encerrados) + últimos resolvidos. */
 export async function loadTicketBoard(opts: { open: boolean; days?: number }): Promise<(Ticket & { cx_conversations: { code: string; contact_key: string | null; status: string } | null })[]> {
   let q = supabase.from('cx_tickets').select('*, cx_conversations(code, contact_key, status)').is('deleted_at', null).order('created_at', { ascending: false }).limit(500);
-  if (opts.open) q = q.in('status', ['ENCAMINHADA', 'PENDENTE', 'AGUARDANDO_RETORNO', 'AGUARDANDO_SETOR']);
+  if (opts.open) q = q.in('status', OPEN_STATUSES);
   else q = q.gte('created_at', new Date(Date.now() - (opts.days ?? 30) * 86400000).toISOString());
   const { data, error } = await q;
   if (error) throw error;

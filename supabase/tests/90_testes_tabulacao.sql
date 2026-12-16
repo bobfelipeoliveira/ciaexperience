@@ -63,20 +63,20 @@ select pg_temp.expect_fail(format($$select public.cx_conversation_close('%s')$$,
 
 -- Ticket urgente DURANTE o atendimento (atendimento clínico)
 select public.cx_ticket_save(jsonb_build_object('conversation_id', :'conv', 'patient_id', '00000000-0000-0000-0000-0000000a9000',
-  'category_id', pg_temp.cid('CATEGORIA','ATENDIMENTO_CLINICO'), 'reason_id', pg_temp.cid('MOTIVO','ALTERACOES_INFECCIOSAS'),
-  'detail_id', pg_temp.cid('DETALHAMENTO','FEBRE_RELATADA'), 'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHADO_AO_ENFERMEIRO_DE_PLANTAO'),
-  'status', 'ENCAMINHADA', 'registered_during', true, 'client_ref', '00000000-0000-0000-0000-0000000009a1')) ->> 'id' as t_clin \gset
+  'category_id', pg_temp.cid('CATEGORIA','CLINICA'), 'reason_id', pg_temp.cid('MOTIVO','ALTERACOES_INFECCIOSAS'),
+  'detail_id', pg_temp.cid('DETALHAMENTO','FEBRE_RELATADA'), 'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHAMENTO'),
+  'status', 'EM_ACOMPANHAMENTO', 'registered_during', true, 'client_ref', '00000000-0000-0000-0000-0000000009a1')) ->> 'id' as t_clin \gset
 select pg_temp.check((select count(*) from public.cx_tickets where client_ref = '00000000-0000-0000-0000-0000000009a1') = 1, 'ticket registrado durante o atendimento');
 select public.cx_ticket_save(jsonb_build_object('conversation_id', :'conv', 'patient_id', '00000000-0000-0000-0000-0000000a9000',
-  'category_id', pg_temp.cid('CATEGORIA','ATENDIMENTO_CLINICO'), 'reason_id', pg_temp.cid('MOTIVO','ALTERACOES_INFECCIOSAS'),
-  'outcome_id', pg_temp.cid('DESFECHO','ORIENTACAO_REALIZADA'), 'client_ref', '00000000-0000-0000-0000-0000000009a1'));
+  'category_id', pg_temp.cid('CATEGORIA','CLINICA'), 'reason_id', pg_temp.cid('MOTIVO','ALTERACOES_INFECCIOSAS'),
+  'outcome_id', pg_temp.cid('DESFECHO','RESOLVIDO_POR_ORIENTACAO'), 'client_ref', '00000000-0000-0000-0000-0000000009a1'));
 select pg_temp.check((select count(*) from public.cx_tickets where conversation_id = :'conv') = 1, 'clique repetido não duplica o ticket');
 select pg_temp.check((select age_group = 'IDOSOS' and patient_registered and shift in ('DIURNO','NOTURNO') and priority = 'ALTA'
                         from public.cx_tickets where id = :'t_clin'), 'preenche faixa etária, turno e prioridade automaticamente');
 
 -- Validações de hierarquia e campos obrigatórios
 select pg_temp.expect_fail(format($$select public.cx_ticket_save('{"conversation_id":"%s","category_id":"%s","reason_id":"%s"}')$$,
-  :'conv', pg_temp.cid('CATEGORIA','EQUIPAMENTOS'), pg_temp.cid('MOTIVO','PREVISAO','RECARGA')), 'motivo de outra categoria');
+  :'conv', pg_temp.cid('CATEGORIA','EQUIPAMENTOS'), pg_temp.cid('MOTIVO','PREVISAO','OXIGENOTERAPIA')), 'motivo de outra categoria');
 select pg_temp.expect_fail(format($$select public.cx_ticket_save('{"conversation_id":"%s","category_id":"%s","reason_id":"%s","detail_id":"%s"}')$$,
   :'conv', pg_temp.cid('CATEGORIA','EQUIPAMENTOS'), pg_temp.cid('MOTIVO','TROCA','EQUIPAMENTOS'), pg_temp.cid('DETALHAMENTO','FEBRE_RELATADA')), 'detalhamento de outra categoria');
 select pg_temp.expect_fail(format($$select public.cx_ticket_save('{"conversation_id":"%s","category_id":"%s","reason_id":"%s","patient_id":"00000000-0000-0000-0000-0000000a9000"}')$$,
@@ -84,15 +84,15 @@ select pg_temp.expect_fail(format($$select public.cx_ticket_save('{"conversation
 
 -- Mais 2 tickets na mesma conversa: RECARGA e EQUIPAMENTOS (cama) marcado como fora da responsabilidade
 select public.cx_ticket_save(jsonb_build_object('conversation_id', :'conv', 'patient_id', '00000000-0000-0000-0000-0000000a9000',
-  'category_id', pg_temp.cid('CATEGORIA','RECARGA'), 'reason_id', pg_temp.cid('MOTIVO','OXIGENIO_PROXIMO_DO_FIM'),
-  'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHADO_AO_SETOR_RESPONSAVEL'), 'status', 'AGUARDANDO_SETOR')) ->> 'id' as t_rec \gset
+  'category_id', pg_temp.cid('CATEGORIA','OXIGENOTERAPIA'), 'reason_id', pg_temp.cid('MOTIVO','OXIGENIO_PROXIMO_DO_FIM'),
+  'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHAMENTO'), 'status', 'AGUARDANDO_PRESTADOR')) ->> 'id' as t_rec \gset
 select pg_temp.expect_fail(format($$select public.cx_ticket_save(jsonb_build_object('conversation_id','%s','patient_id','00000000-0000-0000-0000-0000000a9000',
   'category_id','%s','reason_id','%s','detail_id','%s','outcome_id','%s','out_of_scope',true))$$, :'conv',
   pg_temp.cid('CATEGORIA','EQUIPAMENTOS'), pg_temp.cid('MOTIVO','MANUTENCAO','EQUIPAMENTOS'), pg_temp.cid('DETALHAMENTO','CAMA_HOSPITALAR'),
-  pg_temp.cid('DESFECHO','ENCAMINHADO_AO_SETOR_RESPONSAVEL')), 'fora da responsabilidade sem setor');
+  pg_temp.cid('DESFECHO','ENCAMINHAMENTO')), 'fora da responsabilidade sem setor');
 select public.cx_ticket_save(jsonb_build_object('conversation_id', :'conv', 'patient_id', '00000000-0000-0000-0000-0000000a9000',
   'category_id', pg_temp.cid('CATEGORIA','EQUIPAMENTOS'), 'reason_id', pg_temp.cid('MOTIVO','MANUTENCAO','EQUIPAMENTOS'),
-  'detail_id', pg_temp.cid('DETALHAMENTO','CAMA_HOSPITALAR'), 'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHADO_AO_SETOR_RESPONSAVEL'),
+  'detail_id', pg_temp.cid('DETALHAMENTO','CAMA_HOSPITALAR'), 'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHAMENTO'),
   'out_of_scope', true, 'out_of_scope_sector_id', (select id from public.sectors where name = 'Administrativo'))) ->> 'id' as t_eq \gset
 select pg_temp.check((select count(*) from public.cx_tickets where conversation_id = :'conv' and deleted_at is null) = 3, '3 tickets na mesma conversa');
 select pg_temp.check((select out_of_scope and out_of_scope_sector = 'Administrativo' from public.cx_tickets where id = :'t_eq'),
@@ -101,13 +101,13 @@ select pg_temp.check((select open_tickets from public.cx_inbox() where contact_k
 
 -- Editar e excluir antes de finalizar
 select public.cx_ticket_save(jsonb_build_object('id', :'t_rec', 'patient_id', '00000000-0000-0000-0000-0000000a9000',
-  'category_id', pg_temp.cid('CATEGORIA','RECARGA'), 'reason_id', pg_temp.cid('MOTIVO','SOLICITACAO','RECARGA'),
-  'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHADO_AO_SETOR_RESPONSAVEL'), 'observation', 'Edição fictícia'));
-select pg_temp.check((select reason_label = 'Solicitação' and observation = 'Edição fictícia' from public.cx_tickets where id = :'t_rec'), 'edita o ticket');
+  'category_id', pg_temp.cid('CATEGORIA','OXIGENOTERAPIA'), 'reason_id', pg_temp.cid('MOTIVO','SOLICITACAO_DE_RECARGA','OXIGENOTERAPIA'),
+  'outcome_id', pg_temp.cid('DESFECHO','ENCAMINHAMENTO'), 'observation', 'Edição fictícia'));
+select pg_temp.check((select reason_label = 'Solicitação de recarga' and observation = 'Edição fictícia' from public.cx_tickets where id = :'t_rec'), 'edita o ticket');
 select pg_temp.check((select count(*) from public.cx_ticket_events where ticket_id = :'t_rec' and action = 'EDITADO') = 1, 'edição registrada na auditoria');
 select public.cx_ticket_save(jsonb_build_object('conversation_id', :'conv', 'patient_name', 'Nome livre ficticio',
   'category_id', pg_temp.cid('CATEGORIA','ORIENTACOES'), 'reason_id', pg_temp.cid('MOTIVO','INFORMACOES_GERAIS'),
-  'outcome_id', pg_temp.cid('DESFECHO','ORIENTACAO_REALIZADA'))) ->> 'id' as t_del \gset
+  'outcome_id', pg_temp.cid('DESFECHO','RESOLVIDO_POR_ORIENTACAO'))) ->> 'id' as t_del \gset
 select pg_temp.expect_fail(format($$select public.cx_ticket_delete('%s', '')$$, :'t_del'), 'excluir sem motivo');
 select public.cx_ticket_delete(:'t_del', 'Registrado por engano (teste)');
 select pg_temp.check((select deleted_at is not null from public.cx_tickets where id = :'t_del'), 'exclusão lógica do ticket');
@@ -115,14 +115,14 @@ select pg_temp.check((select deleted_at is not null from public.cx_tickets where
 -- Encerrar: atendimento encerrado, pendências continuam
 select pg_temp.check((select (public.cx_conversation_close(:'conv', null, null)->>'pendentes')::int) = 3, 'encerrou com 3 demandas pendentes');
 select pg_temp.check((select status = 'ENCERRADA' from public.cx_conversations where id = :'conv'), 'atendimento encerrado');
-select pg_temp.check((select count(*) from public.cx_tickets where conversation_id = :'conv' and deleted_at is null and status not in ('RESOLVIDA','CANCELADA')) = 3,
+select pg_temp.check((select count(*) from public.cx_tickets where conversation_id = :'conv' and deleted_at is null and status not in ('RESOLVIDO','ENCERRADO')) = 3,
   'encerrar não resolve as demandas');
 select pg_temp.check((select (public.cx_alerts()->>'open_tickets')::int) >= 3, 'pendências continuam na central após o encerramento');
 select pg_temp.expect_fail(format($$select public.cx_ticket_delete('%s', 'teste')$$, :'t_eq'), 'atendente exclui ticket de atendimento encerrado');
 select pg_temp.expect_fail(format($$select public.cx_conversation_reopen('%s', 'teste')$$, :'conv'), 'atendente reabre atendimento');
 
 -- Status da demanda e Órbita (separados)
-select public.cx_ticket_set_status(:'t_rec', 'RESOLVIDA', 'Recarga confirmada (fictício)');
+select public.cx_ticket_set_status(:'t_rec', 'RESOLVIDO', 'Recarga confirmada (fictício)');
 select pg_temp.check((select resolved_at is not null from public.cx_tickets where id = :'t_rec'), 'demanda resolvida registra a data');
 select pg_temp.check((select orbita_protocol is null from public.cx_tickets where id = :'t_rec'), 'resolvida ≠ registrada no Órbita');
 select pg_temp.expect_fail(format($$select public.cx_ticket_set_orbita('%s', '1')$$, :'t_clin'), 'protocolo do Órbita curto demais');
@@ -168,16 +168,16 @@ select pg_temp.expect_fail(format($$select public.cx_admin_node_delete('%s')$$, 
 select pg_temp.expect_fail(format($$select public.cx_ticket_save(jsonb_build_object('conversation_id','%s','patient_id','00000000-0000-0000-0000-0000000a9000',
   'category_id','%s','reason_id','%s','detail_id','%s','outcome_id','%s'))$$, :'conv3',
   pg_temp.cid('CATEGORIA','EQUIPAMENTOS'), pg_temp.cid('MOTIVO','TROCA','EQUIPAMENTOS'), pg_temp.cid('DETALHAMENTO','CAMA_HOSPITALAR'),
-  pg_temp.cid('DESFECHO','RESOLVIDO_NO_ATENDIMENTO')), 'novo ticket com classificação desativada');
+  pg_temp.cid('DESFECHO','RESOLVIDO_POR_ORIENTACAO')), 'novo ticket com classificação desativada');
 select (public.cx_admin_node_save(jsonb_build_object('kind','MOTIVO','parent_id', pg_temp.cid('CATEGORIA','EQUIPAMENTOS'), 'label','Higienização'))->>'id') as novo \gset
 select pg_temp.check((select code = 'HIGIENIZACAO' and active from public.cx_classifications where id = :'novo'), 'cria motivo pela tela sem programar');
 select public.cx_admin_node_delete(:'novo');
 select pg_temp.check(not exists (select 1 from public.cx_classifications where id = :'novo'), 'apaga classificação nunca usada');
 select pg_temp.expect_fail($$select public.cx_admin_node_save(jsonb_build_object('kind','MOTIVO','label','Solto'))$$, 'motivo sem categoria');
-select public.cx_admin_node_move(pg_temp.cid('CATEGORIA','RECARGA'), -1);
-select pg_temp.check((select sort_order from public.cx_classifications where id = pg_temp.cid('CATEGORIA','RECARGA'))
+select public.cx_admin_node_move(pg_temp.cid('CATEGORIA','OXIGENOTERAPIA'), -1);
+select pg_temp.check((select sort_order from public.cx_classifications where id = pg_temp.cid('CATEGORIA','OXIGENOTERAPIA'))
                    < (select sort_order from public.cx_classifications where id = pg_temp.cid('CATEGORIA','EQUIPAMENTOS')), 'reorganiza a ordem');
-select public.cx_admin_node_move(pg_temp.cid('CATEGORIA','RECARGA'), 1);
+select public.cx_admin_node_move(pg_temp.cid('CATEGORIA','OXIGENOTERAPIA'), 1);
 
 -- Consistência dos indicadores: linhas do relatório = tickets válidos (sem excluídos)
 select pg_temp.check((select count(*) from public.cx_report_tickets(current_date - 1, current_date + 1) where conversation_id = :'conv') = 3,
@@ -193,7 +193,7 @@ select pg_temp.check((select count(*) from public.cx_patient_tickets('00000000-0
 
 -- Alertas: aguardando resposta deixa de alertar só com resposta enviada (visualizar não basta)
 reset role;
-select (floor(extract(epoch from now()))::bigint - 1200)::text as antes \gset
+select (floor(extract(epoch from now()))::bigint - 2400)::text as antes \gset
 set role service_role;
 select public.connect_wa_ingest(format('{"object":"whatsapp_business_account","entry":[{"id":"0","changes":[{"field":"messages","value":{
   "metadata":{"display_phone_number":"15550783881","phone_number_id":"106540352242922"},
@@ -203,8 +203,13 @@ reset role;
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
 select public.connect_mark_read('5521900000092');
-select pg_temp.check(exists (select 1 from jsonb_array_elements(public.cx_alerts()->'waiting') w where w->>'contact_key' = '5521900000092' and (w->>'escalated')::boolean),
-  'sem resposta há 20 min: alerta e escalonamento, mesmo após visualizar');
+select pg_temp.check(exists (select 1 from jsonb_array_elements(public.cx_alerts()->'waiting') w where w->>'contact_key' = '5521900000092' and (w->>'escalated')::boolean and (w->>'sla_breached')::boolean),
+  'sem resposta há 40 min: alerta, supervisão e SLA de resposta (30 min) vencido, mesmo após visualizar');
+select pg_temp.check((public.cx_alerts()->>'msg_sla_overdue')::int >= 1, 'contador de mensagens com SLA de resposta vencido');
+select pg_temp.check(public.cx_shift_of('2026-12-16 10:59:00-03') = 'DIURNO' and public.cx_shift_of('2026-12-16 07:59:00-03') = 'NOTURNO'
+  and public.cx_shift_of('2026-12-16 20:00:00-03') = 'NOTURNO' and public.cx_shift_of('2026-12-16 08:00:00-03') = 'DIURNO', 'turnos 08h–20h / 20h–08h');
+select pg_temp.check(public.cx_age_group('2009-12-17', '2026-12-16 12:00-03') = 'PEDIATRIA' and public.cx_age_group('2008-12-16', '2026-12-16 12:00-03') = 'ADULTOS'
+  and public.cx_age_group('1966-12-17', '2026-12-16 12:00-03') = 'ADULTOS' and public.cx_age_group('1966-12-16', '2026-12-16 12:00-03') = 'IDOSOS', 'faixas 0–17 / 18–59 / 60+');
 reset role;
 insert into public.connect_wa_outbound (client_ref, contact_key, to_wa_id, phone_number_id, body, status, sent_by)
 values (gen_random_uuid(), '5521900000092', '5521900000092', '106540352242922', 'Resposta ficticia', 'ACEITA', '00000000-0000-0000-0000-0000000000c2');

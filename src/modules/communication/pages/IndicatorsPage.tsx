@@ -228,7 +228,7 @@ export default function IndicatorsPage() {
               <td className="num"><button className="link-btn" onClick={() => openT(`Tickets de ${p.name}`, p.tickets)}>{p.tickets.length}</button></td>
               <td className="num"><button className="link-btn" onClick={() => openC(`Atendimentos encerrados por ${p.name}`, p.convs)}>{p.convs.length}</button></td>
               <td className="num">{p.convs.filter((c) => c.tickets === 0).length}</td>
-              <td className="num">{p.tickets.filter((t) => t.status === 'RESOLVIDA').length}</td></tr>
+              <td className="num">{p.tickets.filter((t) => t.status === 'RESOLVIDO').length}</td></tr>
           ))}</tbody>
         </table></div>
       </section>

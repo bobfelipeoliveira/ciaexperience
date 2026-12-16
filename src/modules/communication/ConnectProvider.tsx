@@ -170,7 +170,7 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
           <Icon name="bell" />
           <div>
             <b>{waiting.length} conversa(s) sem resposta</b>
-            <div className="small">Mais antiga: {fmtWait(Math.max(...waiting.map((w) => w.minutes)))}{escalated.length ? ` · ${escalated.length} escalada(s) para a supervisão` : ''}</div>
+            <div className="small">Mais antiga: {fmtWait(Math.max(...waiting.map((w) => w.minutes)))}{escalated.length ? ` · ${escalated.length} escalada(s) para a supervisão` : ''}{waiting.some((w) => w.sla_breached) ? ` · ${waiting.filter((w) => w.sla_breached).length} com SLA de resposta vencido` : ''}</div>
           </div>
           <Link className="btn btn-sm btn-primary" to={`/connect?c=${encodeURIComponent(waiting[0].contact_key)}`}>Abrir</Link>
           {!soundOn && <button className="btn btn-sm btn-ghost" onClick={enableSound}><Icon name="bell" size={16} /> Ativar som</button>}

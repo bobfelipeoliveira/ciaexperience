@@ -32,7 +32,7 @@ export interface ClassNode {
 }
 
 export type Priority = 'BAIXA' | 'MEDIA' | 'ALTA' | 'URGENTE';
-export type TicketStatus = 'ENCAMINHADA' | 'PENDENTE' | 'AGUARDANDO_RETORNO' | 'AGUARDANDO_SETOR' | 'RESOLVIDA' | 'CANCELADA';
+export type TicketStatus = 'NOVO' | 'EM_ATENDIMENTO' | 'AGUARDANDO_RETORNO' | 'AGUARDANDO_PRESTADOR' | 'EM_ACOMPANHAMENTO' | 'RESOLVIDO' | 'ENCERRADO';
 export type CallKind = 'REALIZADA' | 'PLANEJADA' | 'TENTATIVA_SEM_SUCESSO';
 
 export const FIELD_LABEL: Record<FieldKey, string> = {
@@ -50,12 +50,13 @@ export const KIND_LABEL: Record<NodeKind, string> = {
 };
 
 export const STATUS: Record<TicketStatus, { label: string; tone: string; open: boolean }> = {
-  ENCAMINHADA: { label: 'Demanda encaminhada', tone: 'b-info', open: true },
-  PENDENTE: { label: 'Demanda pendente', tone: 'b-warn', open: true },
+  NOVO: { label: 'Novo', tone: 'b-warn', open: true },
+  EM_ATENDIMENTO: { label: 'Em atendimento', tone: 'b-info', open: true },
   AGUARDANDO_RETORNO: { label: 'Aguardando retorno', tone: 'b-neutral', open: true },
-  AGUARDANDO_SETOR: { label: 'Aguardando outro setor', tone: 'b-neutral', open: true },
-  RESOLVIDA: { label: 'Demanda resolvida', tone: 'b-ok', open: false },
-  CANCELADA: { label: 'Cancelada', tone: 'b-missing', open: false },
+  AGUARDANDO_PRESTADOR: { label: 'Aguardando prestador', tone: 'b-neutral', open: true },
+  EM_ACOMPANHAMENTO: { label: 'Em acompanhamento', tone: 'b-info', open: true },
+  RESOLVIDO: { label: 'Resolvido', tone: 'b-ok', open: false },
+  ENCERRADO: { label: 'Encerrado', tone: 'b-missing', open: false },
 };
 export const OPEN_STATUSES = (Object.keys(STATUS) as TicketStatus[]).filter((s) => STATUS[s].open);
 
