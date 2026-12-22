@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertBox, Badge, ConfirmDialog, EmptyState, ErrorBox, PageHeader, PageLoading, SelectInput, StatCard, Tabs, TextInput, useToast } from '../../../core/components/ui';
 import { friendlyError } from '../../../core/lib/errors';
@@ -9,8 +9,126 @@ import {
   type PatientRow, type SyncChange, type SyncRun, type SyncSource,
 } from '../services/care';
 import { readWorkbook, parseDelimited, suggestField, type Table } from '../domain/tableReader';
+import { analyzeSheet, SHEET_COLUMNS, type SheetReport } from '../domain/medicalSheet';
+import { Icon } from '../../../core/components/Icon';
+import { deleteAlias, loadAliases, loadNameVariants, saveAlias, type NameAlias, type NameVariant } from '../services/care';
 
-type Tab = 'painel' | 'importar' | 'revisao' | 'historico' | 'config';
+const CCP_SOURCE = 'Planilha da equipe médica (CCP)';
+function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** Modelo VAZIO (sem nenhum dado de paciente) com as colunas esperadas, incluindo ID e Data de nascimento. */
+async function downloadTemplate() {
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Página1');
+  ws.addRow([...SHEET_COLUMNS]);
+  ws.getRow(1).font = { bold: true };
+  ws.columns.forEach((c) => { c.width = 20; });
+  const info = wb.addWorksheet('Como preencher');
+  [['ID', 'Nº de atendimento/prontuário do paciente. Quando preenchido, identifica o paciente com segurança (evita confundir homônimos).'],
+   ['Data de nascimento', 'dd/mm/aaaa. Ajuda a diferenciar pacientes com o mesmo nome.'],
+   ['Frequencia', 'Semanal, Quinzenal, Mensal, Bimestral, Trimestral, Demanda, Avaliar, Stand by, Hospitalizado ou Não teve visita.'],
+   ['Agendada', 'Somente data (dd/mm/aaaa). Texto livre não vira data.'],
+   ['Região', 'Bairro ou município. Junto com o Nome, identifica o paciente enquanto não houver ID.'],
+   ['Importante', 'Não renomeie os títulos das colunas. Não apague linhas de pacientes: use a ficha no sistema para encerrar acompanhamentos.']]
+    .forEach((r) => info.addRow(r));
+  info.getColumn(1).width = 22; info.getColumn(2).width = 110;
+  const buf = await wb.xlsx.writeBuffer();
+  downloadBlob(new Blob([buf], { type: XLSX }), 'modelo_planilha_cuidados_paliativos.xlsx');
+}
+
+function SheetReportCard({ r, sheet }: { r: SheetReport; sheet: Table }) {
+  async function exportReport() {
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const res = wb.addWorksheet('Resumo');
+    [['Arquivo/aba', sheet.sheet], ['Linhas com dados', r.rows], ['Linhas com nome', r.withName], ['Nomes distintos', r.distinctNames],
+     ['Nomes repetidos', r.repeatedNames.length], ['Frequência reconhecida', r.frequency.frequencias], ['Situação (Avaliar, Stand by, Hospitalizado…)', r.frequency.situacoes],
+     ['Frequência não reconhecida', r.frequency.desconhecidos], ['Frequência vazia', r.frequency.vazios], ['Agendada com data', r.scheduled.datas],
+     ['Agendada em texto livre', r.scheduled.textos], ...Object.entries(r.empty).map(([k, v]) => [`Campo vazio: ${k}`, v])].forEach((x) => res.addRow(x));
+    res.getColumn(1).width = 45;
+    const inc = wb.addWorksheet('Inconsistências');
+    inc.addRow(['Linha', 'Paciente', 'Tipo', 'Detalhe']); inc.getRow(1).font = { bold: true };
+    r.issues.forEach((i) => inc.addRow([i.row, i.name, i.kind, i.detail]));
+    inc.getColumn(2).width = 35; inc.getColumn(3).width = 26; inc.getColumn(4).width = 90;
+    const gr = wb.addWorksheet('Grafias diferentes');
+    gr.addRow(['Tipo', 'Grafias encontradas (quantidade)']); gr.getRow(1).font = { bold: true };
+    r.doctors.forEach((g) => gr.addRow(['Médico', g.spellings.map((x) => `${x.value} (${x.count})`).join(' | ')]));
+    r.plans.forEach((g) => gr.addRow(['Operadora', g.spellings.map((x) => `${x.value} (${x.count})`).join(' | ')]));
+    gr.getColumn(2).width = 110;
+    const buf = await wb.xlsx.writeBuffer();
+    downloadBlob(new Blob([buf], { type: XLSX }), `relatorio_inconsistencias_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+  return (
+    <section className="card stack-sm">
+      <div className="row-between"><h3 className="section-title">Relatório de inconsistências (antes de importar)</h3>
+        <button className="btn btn-secondary btn-sm" onClick={() => void exportReport()}><Icon name="download" size={16} /> Baixar relatório (Excel)</button></div>
+      <div className="grid grid-stats">
+        <StatCard label="Linhas com nome" value={r.withName} /><StatCard label="Nomes distintos" value={r.distinctNames} />
+        <StatCard label="Nomes repetidos" value={r.repeatedNames.length} /><StatCard label="Frequência não reconhecida" value={r.frequency.desconhecidos} />
+        <StatCard label="Agendada em texto livre" value={r.scheduled.textos} /><StatCard label="Grafias diferentes (médicos/OPS)" value={r.doctors.length + r.plans.length} />
+      </div>
+      {r.missingColumns.length > 0 && <AlertBox kind="warning">Colunas não encontradas: {r.missingColumns.join(', ')}.</AlertBox>}
+      {r.optionalMissing.length > 0 && <p className="muted small">Ainda sem as colunas {r.optionalMissing.join(' e ')}: o paciente é identificado por <b>Nome + Região</b>. Quando a equipe incluir essas colunas, a identificação fica mais segura.</p>}
+      {Object.keys(r.empty).length > 0 && <p className="small">Campos vazios: {Object.entries(r.empty).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>}
+      {(r.doctors.length + r.plans.length) > 0 && <p className="small">Grafias diferentes do mesmo nome: padronize na aba <b>Dicionário de nomes</b> (antes ou depois de importar). O texto original continua guardado no histórico da importação.</p>}
+      <p className="muted small">Este relatório contém nomes de pacientes: guarde-o apenas em local de acesso restrito. Nenhum paciente é mesclado ou excluído automaticamente; nomes repetidos na mesma região vão para a aba Revisão.</p>
+    </section>
+  );
+}
+
+/** Dicionário: grafias diferentes → nome padrão (médicos e operadoras). Padroniza também os registros já existentes. */
+function NamesTab() {
+  const { hasCap } = useAuth();
+  const toast = useToast();
+  const can = hasCap('palliative_care', 'care.import');
+  const [kind, setKind] = useState<'MEDICO' | 'OPERADORA'>('MEDICO');
+  const [variants, setVariants] = useState<NameVariant[] | null>(null);
+  const [aliases, setAliases] = useState<NameAlias[]>([]);
+  const [alias, setAlias] = useState(''); const [canon, setCanon] = useState('');
+  const reload = useCallback(async () => {
+    try { const [v, a] = await Promise.all([loadNameVariants(kind), loadAliases()]); setVariants(v); setAliases(a.filter((x) => x.kind === kind)); }
+    catch (e) { toast('error', friendlyError(e)); }
+  }, [kind, toast]);
+  useEffect(() => { void reload(); }, [reload]);
+  async function save(a = alias, c = canon) {
+    try { const n = await saveAlias(kind, a, c); toast('success', `Regra salva. ${n} registro(s) padronizado(s).`); setAlias(''); setCanon(''); await reload(); }
+    catch (e) { toast('error', friendlyError(e)); }
+  }
+  return (
+    <section className="card stack">
+      <div className="chips">
+        <button className="chip" aria-pressed={kind === 'MEDICO'} onClick={() => setKind('MEDICO')}>Médicos</button>
+        <button className="chip" aria-pressed={kind === 'OPERADORA'} onClick={() => setKind('OPERADORA')}>Operadoras</button>
+      </div>
+      <p className="small">Escolha uma grafia e informe o <b>nome padrão</b>. A regra vale para as próximas importações e corrige os registros atuais. Nenhum paciente é alterado além desse nome.</p>
+      {can && <div className="row">
+        <TextInput label="Grafia encontrada" value={alias} onChange={setAlias} maxLength={150} />
+        <TextInput label="Nome padrão" value={canon} onChange={setCanon} maxLength={150} />
+        <button className="btn btn-primary" disabled={alias.trim().length < 2 || canon.trim().length < 2} onClick={() => void save()}>Salvar regra</button>
+      </div>}
+      <h3 className="section-title">Grafias em uso no sistema</h3>
+      {!variants ? <PageLoading /> : variants.length === 0 ? <p className="muted small">Nenhum nome cadastrado ainda.</p> : (
+        <div className="table-wrap"><table className="table"><thead><tr><th>Grafia</th><th>Registros</th><th>Nome padrão</th>{can && <th></th>}</tr></thead><tbody>
+          {variants.map((v) => <tr key={v.name_norm}><td>{v.name}</td><td>{v.uses}</td><td>{v.canonical ?? <span className="muted">—</span>}</td>
+            {can && <td><button className="btn btn-ghost btn-sm" onClick={() => { setAlias(v.name); setCanon(v.canonical ?? v.name); }}>Usar</button></td>}</tr>)}
+        </tbody></table></div>)}
+      <h3 className="section-title">Regras salvas</h3>
+      {aliases.length === 0 ? <p className="muted small">Nenhuma regra.</p> : (
+        <div className="table-wrap"><table className="table"><thead><tr><th>Grafia (normalizada)</th><th>Nome padrão</th><th>Por</th>{can && <th></th>}</tr></thead><tbody>
+          {aliases.map((a) => <tr key={a.id}><td>{a.alias_norm}</td><td><b>{a.canonical}</b></td><td className="small">{a.created_by_name ?? '—'} · {fmtDateTime(a.created_at)}</td>
+            {can && <td><button className="btn btn-ghost btn-sm" onClick={() => void deleteAlias(a.id).then(reload).catch((e) => toast('error', friendlyError(e)))}>Remover regra</button></td>}</tr>)}
+        </tbody></table></div>)}
+    </section>
+  );
+}
+
+type Tab = 'painel' | 'importar' | 'revisao' | 'historico' | 'dicionario' | 'config';
 const FIELD_LABEL: Record<string, string> = {
   ignorar: 'Não importar', full_name: 'Nome completo', social_name: 'Nome social', birth_date: 'Data de nascimento', external_id: 'Nº de atendimento / prontuário',
   health_plan: 'Operadora / convênio', care_modality: 'Modalidade assistencial', address_raw: 'Endereço', neighborhood: 'Bairro / região', city: 'Cidade', state: 'UF', cep: 'CEP',
@@ -65,10 +183,11 @@ export default function SyncPage() {
 
   return (
     <div className="stack">
-      <PageHeader title="Sincronização da planilha" subtitle="Migração da planilha da comissão para o CIA EXPERIENCE · integração temporária, somente leitura" />
+      <PageHeader title="Importação da planilha" subtitle="Planilha da equipe médica (Comissão de Cuidados Paliativos) → CIA EXPERIENCE · prévia, relatório de inconsistências e revisão humana. Nada é mesclado ou excluído automaticamente." />
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: 'painel', label: 'Painel' }, { value: 'importar', label: 'Importar arquivo' },
         { value: 'revisao', label: `Revisão${pending.length ? ` (${pending.length})` : ''}` }, { value: 'historico', label: 'Histórico' },
+        { value: 'dicionario', label: 'Dicionário de nomes' },
         ...(canAdmin ? [{ value: 'config' as Tab, label: 'Configuração' }] : []),
       ]} />
 
@@ -106,6 +225,7 @@ export default function SyncPage() {
       {tab === 'importar' && <ImportTab sources={sources} onDone={() => { void reload(); setTab('historico'); }} />}
       {tab === 'revisao' && <ReviewTab changes={pending} onChanged={() => void reload()} />}
       {tab === 'historico' && <HistoryTab runs={runs} sources={sources} canAdmin={canAdmin} onChanged={() => void reload()} />}
+      {tab === 'dicionario' && <NamesTab />}
       {tab === 'config' && canAdmin && <ConfigPicker sources={sources} onSaved={() => void reload()} />}
     </div>
   );
@@ -121,7 +241,8 @@ function RunStats({ r }: { r: SyncRun }) {
 /* ------------------------------ Importar arquivo ------------------------------ */
 function ImportTab({ sources, onDone }: { sources: SyncSource[]; onDone: () => void }) {
   const toast = useToast();
-  const [sourceId, setSourceId] = useState(sources[0]?.id ?? '');
+  const { environment } = useAuth();
+  const [sourceId, setSourceId] = useState((sources.find((x) => x.name === CCP_SOURCE && !x.stopped_at) ?? sources.find((x) => !x.stopped_at))?.id ?? '');
   const [tables, setTables] = useState<Table[]>([]);
   const [sheet, setSheet] = useState(0);
   const [paste, setPaste] = useState('');
@@ -130,7 +251,12 @@ function ImportTab({ sources, onDone }: { sources: SyncSource[]; onDone: () => v
   const fileRef = useRef<HTMLInputElement>(null);
   const s = sources.find((x) => x.id === sourceId);
   const t = tables[sheet];
-  const missingHeaders = s && t ? [...s.key_columns, ...Object.keys(s.mapping)].filter((h) => !t.headers.includes(h)) : [];
+  // Bloqueia só se faltar coluna do identificador; colunas do mapeamento ausentes (ex.: ID, Data de nascimento) são avisadas
+  const missingHeaders = s && t ? s.key_columns.filter((h) => !t.headers.includes(h)) : [];
+  // grafias alternativas do mesmo campo (ex.: "Frequencia"/"Frequência") não contam como ausentes
+  const absentMapped = s && t ? Object.keys(s.mapping).filter((h) => !t.headers.includes(h) && s.mapping[h] !== 'ignorar'
+    && !t.headers.some((x) => s.mapping[x] === s.mapping[h])) : [];
+  const report = useMemo(() => (t && s?.name === CCP_SOURCE ? analyzeSheet(t) : null), [t, s?.name]);
 
   async function load(f: File | undefined) {
     if (!f) return;
@@ -149,7 +275,10 @@ function ImportTab({ sources, onDone }: { sources: SyncSource[]; onDone: () => v
   if (sources.length === 0) return <EmptyState icon="upload" title="Configure uma fonte antes">A coordenação define o identificador e o mapeamento das colunas na aba Configuração.</EmptyState>;
   return (
     <section className="card stack">
-      <AlertBox kind="warning" title="Antes da importação real">Enquanto o sistema estiver em modo demonstração, use somente uma cópia <b>anonimizada</b> (nomes e documentos fictícios). Dados reais só depois da aprovação institucional.</AlertBox>
+      {environment === 'DEMONSTRACAO'
+        ? <AlertBox kind="warning" title="Ambiente de demonstração">Enquanto o sistema estiver em modo demonstração, use somente uma cópia <b>anonimizada</b> (nomes e documentos fictícios). Dados reais só depois da aprovação institucional e da troca do ambiente para Produção.</AlertBox>
+        : <AlertBox kind="info" title="Dados reais">O arquivo é lido somente neste navegador e enviado direto ao banco protegido. Não salve cópias da planilha em pastas compartilhadas.</AlertBox>}
+      <div><button className="btn btn-ghost btn-sm" onClick={() => void downloadTemplate()}><Icon name="download" size={16} /> Baixar modelo vazio da planilha (com as colunas ID e Data de nascimento)</button></div>
       <SelectInput label="Fonte / mapeamento" value={sourceId} onChange={setSourceId} options={sources.filter((x) => !x.stopped_at).map((x) => ({ value: x.id, label: x.name }))} />
       <div className="row">
         <input ref={fileRef} type="file" accept=".xlsx,.csv" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
@@ -161,7 +290,9 @@ function ImportTab({ sources, onDone }: { sources: SyncSource[]; onDone: () => v
       {tables.length > 1 && <SelectInput label="Aba" value={String(sheet)} onChange={(v) => { setSheet(Number(v)); setPreview(null); }} options={tables.map((x, i) => ({ value: String(i), label: `${x.sheet} (${x.rows.length} linhas)` }))} />}
       {t && (<>
         <p className="small"><b>{t.rows.length}</b> linha(s) com dados · {t.headers.length} coluna(s).</p>
-        {missingHeaders.length > 0 && <AlertBox kind="critical" title="Colunas do mapeamento não encontradas">{missingHeaders.join(', ')}. Confira a aba e a linha de títulos.</AlertBox>}
+        {missingHeaders.length > 0 && <AlertBox kind="critical" title="Colunas do identificador não encontradas">{missingHeaders.join(', ')}. Confira a aba e a linha de títulos.</AlertBox>}
+        {absentMapped.length > 0 && <p className="muted small">Colunas previstas que não estão neste arquivo (serão ignoradas): {absentMapped.join(', ')}.</p>}
+        {report && <SheetReportCard r={report} sheet={t} />}
         <div className="row">
           <button className="btn btn-secondary" disabled={busy || missingHeaders.length > 0} onClick={() => void run(true)}>1. Ver prévia (não grava)</button>
           <button className="btn btn-primary" disabled={busy || !preview || missingHeaders.length > 0} onClick={() => void run(false)}>2. Confirmar importação</button>

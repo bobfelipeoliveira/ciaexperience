@@ -15,6 +15,8 @@ export interface Episode {
   care_goals: string | null; goals_validated_name: string | null; goals_validated_at: string | null;
   last_visit_at: string | null; next_visit_at: string | null; closed_at: string | null; closure_reason: string | null; closure_notes: string | null;
   visit_frequency?: string | null; care_situation?: string | null; referral_source?: string | null;
+  eligibility?: string | null; eligibility_at?: string | null; eligibility_by_name?: string | null; eligibility_notes?: string | null;
+  assistance_status?: string | null;
 }
 export interface PatientRow extends Patient { episode: Episode | null; open_tasks: number; overdue_tasks: number }
 export interface CareEvent {
@@ -268,5 +270,63 @@ export async function revertRun(id: string) {
 }
 export async function stopSource(id: string) {
   const { error } = await supabase.rpc('care_sync_stop', { p_source: id });
+  if (error) throw error;
+}
+
+/* ------------------------------ Agenda médica (015) ------------------------------ */
+export interface CareVisit {
+  id: string; patient_id: string; kind: 'VISITA' | 'AVALIACAO'; scheduled_for: string; doctor_name: string | null;
+  status: 'PREVISTA' | 'REALIZADA' | 'REAGENDADA' | 'CANCELADA'; done_at: string | null; rescheduled_to: string | null;
+  notes: string | null; source: string; created_by_name: string | null; updated_by_name: string | null; created_at: string; updated_at: string;
+}
+export async function loadVisits(patientId?: string): Promise<CareVisit[]> {
+  return fetchAll<CareVisit>((a, b) => {
+    let q = supabase.from('care_visits').select('*');
+    if (patientId) q = q.eq('patient_id', patientId);
+    return q.order('scheduled_for', { ascending: true }).range(a, b);
+  });
+}
+export async function createVisit(v: { patient_id: string; kind: string; scheduled_for: string; doctor_name?: string; notes?: string }): Promise<string> {
+  const { data, error } = await supabase.rpc('care_visit_create', { p: v });
+  if (error) throw error;
+  return data as string;
+}
+export async function updateVisit(id: string, action: 'REALIZADA' | 'REAGENDAR' | 'CANCELAR' | 'EDITAR', opts: { date?: string | null; notes?: string | null; doctor?: string | null } = {}) {
+  const { error } = await supabase.rpc('care_visit_update', { p_id: id, p_action: action, p_date: opts.date ?? null, p_notes: opts.notes ?? null, p_doctor: opts.doctor ?? null });
+  if (error) throw error;
+}
+/** Médicos ativos da equipe de cada paciente (rota = não referência; paliativista = referência) */
+export async function loadDoctors(): Promise<Map<string, { rota: string | null; paliativista: string | null }>> {
+  const rows = await fetchAll<{ patient_id: string; name: string; is_reference: boolean }>((a, b) =>
+    supabase.from('care_team_members').select('patient_id,name,is_reference').eq('active', true).eq('role_label', 'MEDICO').order('created_at', { ascending: false }).range(a, b));
+  const out = new Map<string, { rota: string | null; paliativista: string | null }>();
+  for (const r of rows) {
+    const cur = out.get(r.patient_id) ?? { rota: null, paliativista: null };
+    if (r.is_reference) cur.paliativista ??= r.name; else cur.rota ??= r.name;
+    out.set(r.patient_id, cur);
+  }
+  return out;
+}
+
+/* ------------------------------ Dicionário de nomes (015) ------------------------------ */
+export interface NameVariant { name: string; name_norm: string; uses: number; canonical: string | null }
+export interface NameAlias { id: string; kind: 'MEDICO' | 'OPERADORA'; alias_norm: string; canonical: string; created_by_name: string | null; created_at: string }
+export async function loadNameVariants(kind: 'MEDICO' | 'OPERADORA'): Promise<NameVariant[]> {
+  const { data, error } = await supabase.rpc('care_name_variants', { p_kind: kind });
+  if (error) throw error;
+  return (data ?? []) as NameVariant[];
+}
+export async function loadAliases(): Promise<NameAlias[]> {
+  const { data, error } = await supabase.from('care_name_aliases').select('*').order('canonical');
+  if (error) throw error;
+  return (data ?? []) as NameAlias[];
+}
+export async function saveAlias(kind: 'MEDICO' | 'OPERADORA', alias: string, canonical: string): Promise<number> {
+  const { data, error } = await supabase.rpc('care_alias_save', { p_kind: kind, p_alias: alias, p_canonical: canonical });
+  if (error) throw error;
+  return (data as number) ?? 0;
+}
+export async function deleteAlias(id: string) {
+  const { error } = await supabase.rpc('care_alias_delete', { p_id: id });
   if (error) throw error;
 }

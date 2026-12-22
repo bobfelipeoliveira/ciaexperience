@@ -7,8 +7,10 @@ import { formatPhone } from '../../../core/lib/text';
 import { useAuth } from '../../../core/auth/AuthProvider';
 import PatientDocuments from '../components/PatientDocuments';
 import { addEvent, addTeamMember, loadValidations, validateEvent, closeEpisode, loadPatient, loadStaff, saveContact, saveTask, setTeamMemberActive, updateEpisode, type CareContact } from '../services/care';
-import { CARE_SITUATION, VISIT_FREQUENCY, CLINICAL_BY_DEFAULT, CLOSURE_REASONS, CONSENT, EPISODE_STATUS, EVENT_CATEGORY, TASK_CATEGORY, TASK_STATUS, TEAM_ROLES, ageFrom, OPEN_TASK } from '../domain/labels';
+import { ASSISTANCE_STATUS, ELIGIBILITY, CARE_SITUATION, VISIT_FREQUENCY, CLINICAL_BY_DEFAULT, CLOSURE_REASONS, CONSENT, EPISODE_STATUS, EVENT_CATEGORY, TASK_CATEGORY, TASK_STATUS, TEAM_ROLES, ageFrom, OPEN_TASK } from '../domain/labels';
 import { TaskEditor } from './TasksPage';
+import { EpisodeQuickEdit } from '../components/EpisodeQuickEdit';
+import { PatientVisits } from '../components/PatientVisits';
 
 type Tab = 'resumo' | 'linha' | 'avaliacoes' | 'plano' | 'equipe' | 'familia' | 'pendencias' | 'documentos' | 'operadora' | 'comunicacao';
 type Data = Awaited<ReturnType<typeof loadPatient>>;
@@ -46,7 +48,7 @@ export default function PatientRecordPage() {
         { value: 'documentos', label: 'Documentos' }, { value: 'operadora', label: 'Operadora' }, { value: 'comunicacao', label: 'Comunicação' },
       ]} />
 
-      {tab === 'resumo' && <Summary d={d} ep={ep} cap={cap} run={run} />}
+      {tab === 'resumo' && <Summary d={d} ep={ep} cap={cap} run={run} reload={reload} />}
       {tab === 'linha' && <Timeline d={d} cap={cap} run={run} />}
       {tab === 'plano' && <CarePlan ep={ep} cap={cap} run={run} />}
       {tab === 'equipe' && <Team d={d} cap={cap} run={run} />}
@@ -68,13 +70,11 @@ export default function PatientRecordPage() {
 type Run = (fn: () => Promise<void>, ok: string) => Promise<void>;
 type Cap = (c: string) => boolean;
 
-function Summary({ d, ep, cap, run }: { d: Data; ep: Data['episodes'][number] | null; cap: Cap; run: Run }) {
+function Summary({ d, ep, cap, run, reload }: { d: Data; ep: Data['episodes'][number] | null; cap: Cap; run: Run; reload: () => void }) {
   const p = d.patient!;
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState(''); const [notes, setNotes] = useState('');
-  const [visit, setVisit] = useState(ep?.next_visit_at ?? '');
-  const [sit, setSit] = useState(ep?.care_situation ?? '');
-  const [freq, setFreq] = useState(ep?.visit_frequency ?? '');
+  const [quick, setQuick] = useState(false);
   const lastEvents = d.events.slice(0, 5);
   return (
     <div className="grid grid-2">
@@ -83,35 +83,27 @@ function Summary({ d, ep, cap, run }: { d: Data; ep: Data['episodes'][number] | 
         {ep ? (<>
           <div className="row"><Badge tone={EPISODE_STATUS[ep.status].tone}>{EPISODE_STATUS[ep.status].label}</Badge><span className="muted small">desde {fmtDate(ep.included_at)}</span></div>
           {ep.inclusion_reason && <p className="small">{ep.inclusion_reason}</p>}
-          <div className="kv"><span>Situação</span><b>{ep.care_situation ? <Badge tone={CARE_SITUATION[ep.care_situation]?.tone ?? 'b-neutral'}>{CARE_SITUATION[ep.care_situation]?.label ?? ep.care_situation}</Badge> : 'não informada'}</b></div>
-          <div className="kv"><span>Frequência de visitas</span><b>{ep.visit_frequency ? VISIT_FREQUENCY[ep.visit_frequency] ?? ep.visit_frequency : 'não definida'}</b></div>
+          <div className="kv"><span>Frequência médica</span><b>{ep.visit_frequency ? VISIT_FREQUENCY[ep.visit_frequency] ?? ep.visit_frequency : 'não definida'}</b></div>
+          <div className="kv"><span>Elegibilidade</span><b>{ep.eligibility ? <Badge tone={ELIGIBILITY[ep.eligibility]?.tone ?? 'b-neutral'}>{ELIGIBILITY[ep.eligibility]?.label ?? ep.eligibility}</Badge> : 'não registrada'}</b></div>
+          {ep.eligibility_by_name && <p className="muted small">Elegibilidade registrada por {ep.eligibility_by_name}{ep.eligibility_at ? ` · ${fmtDateTime(ep.eligibility_at)}` : ''}{ep.eligibility_notes ? ` · ${ep.eligibility_notes}` : ''}</p>}
+          <div className="kv"><span>Situação assistencial</span><b>{ep.assistance_status ? <Badge tone={ASSISTANCE_STATUS[ep.assistance_status]?.tone ?? 'b-neutral'}>{ASSISTANCE_STATUS[ep.assistance_status]?.label ?? ep.assistance_status}</Badge> : 'não informada'}</b></div>
+          <div className="kv"><span>Situação do acompanhamento</span><b>{ep.care_situation ? <Badge tone={CARE_SITUATION[ep.care_situation]?.tone ?? 'b-neutral'}>{CARE_SITUATION[ep.care_situation]?.label ?? ep.care_situation}</Badge> : 'não informada'}</b></div>
+          <div className="kv"><span>Médico de rota</span><b>{d.team.find((t) => t.active && t.role_label === 'MEDICO' && !t.is_reference)?.name ?? '—'}</b></div>
+          <div className="kv"><span>Médico paliativista</span><b>{d.team.find((t) => t.active && t.role_label === 'MEDICO' && t.is_reference)?.name ?? '—'}</b></div>
+          <div className="kv"><span>Última visita</span><b>{ep.last_visit_at ? fmtDate(ep.last_visit_at) : '—'}</b></div>
           <div className="kv"><span>Próxima visita</span><b>{ep.next_visit_at ? fmtDate(ep.next_visit_at) : 'sem data'}</b></div>
           {ep.referral_source && <div className="kv"><span>Quem indicou</span><b>{ep.referral_source}</b></div>}
           {ep.status !== 'ENCERRADO' && cap('care.edit') && (
             <div className="row">
-              <select className="select" aria-label="Situação" value={sit} onChange={(e) => setSit(e.target.value)} style={{ maxWidth: 260 }}>
-                <option value="">Situação não informada</option>
-                {Object.entries(CARE_SITUATION).map(([v, o]) => <option key={v} value={v}>{o.label}</option>)}
-              </select>
-              <select className="select" aria-label="Frequência de visitas" value={freq} onChange={(e) => setFreq(e.target.value)} style={{ maxWidth: 200 }}>
-                <option value="">Frequência não definida</option>
-                {Object.entries(VISIT_FREQUENCY).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <button className="btn btn-secondary btn-sm" disabled={sit === (ep.care_situation ?? '') && freq === (ep.visit_frequency ?? '')}
-                onClick={() => void run(() => updateEpisode(ep.id, { care_situation: sit || null, visit_frequency: freq || null }), 'Situação atualizada.')}>Salvar situação</button>
-            </div>
-          )}
-          {sit && sit !== (ep.care_situation ?? '') && CARE_SITUATION[sit]?.action && <p className="muted small">Ao salvar: {CARE_SITUATION[sit].action}.</p>}
-          {ep.status !== 'ENCERRADO' && cap('care.edit') && (
-            <div className="row">
-              <input className="input" type="date" value={visit} onChange={(e) => setVisit(e.target.value)} aria-label="Próxima visita" style={{ maxWidth: 200 }} />
-              <button className="btn btn-secondary btn-sm" onClick={() => void run(() => updateEpisode(ep.id, { next_visit_at: visit || null }), 'Próxima visita atualizada.')}>Salvar data</button>
+              <button className="btn btn-secondary btn-sm" onClick={() => setQuick(true)}>Atualizar situação</button>
               {ep.status === 'ATIVO'
                 ? <button className="btn btn-ghost btn-sm" onClick={() => void run(() => updateEpisode(ep.id, { status: 'SUSPENSO' }), 'Acompanhamento suspenso.')}>Suspender</button>
                 : <button className="btn btn-ghost btn-sm" onClick={() => void run(() => updateEpisode(ep.id, { status: 'ATIVO' }), 'Acompanhamento reativado.')}>Reativar</button>}
               {cap('care.archive') && <button className="btn btn-ghost btn-sm" onClick={() => setClosing(true)}>Encerrar acompanhamento</button>}
             </div>
           )}
+          {quick && <EpisodeQuickEdit ep={ep} patientName={p.full_name} onClose={() => setQuick(false)} onDone={() => { setQuick(false); reload(); }} />}
+          <PatientVisits patientId={p.id} canEdit={ep.status !== 'ENCERRADO' && cap('care.edit')} onChanged={reload} />
           {ep.status === 'ENCERRADO' && <p className="small">Encerrado em {fmtDate(ep.closed_at)} · {CLOSURE_REASONS[ep.closure_reason ?? ''] ?? ep.closure_reason}</p>}
         </>) : <p className="muted">Sem acompanhamento registrado.</p>}
       </section>

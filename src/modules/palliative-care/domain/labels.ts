@@ -33,6 +33,7 @@ export const OPEN_TASK: TaskStatus[] = ['PENDENTE', 'EM_ANDAMENTO', 'AGUARDANDO_
 export const TASK_CATEGORY: Record<string, string> = {
   ASSISTENCIAL: 'Assistencial', ADMINISTRATIVA: 'Administrativa', CONTATO_FAMILIAR: 'Contato com a família', OPERADORA: 'Operadora',
   VISITA: 'Visita', AVALIACAO: 'Avaliação', COMISSAO: 'Comissão', TREINAMENTO: 'Treinamento', OUTRA: 'Outra',
+  ACOLHIMENTO: 'Acolhimento (pós-óbito)',
 };
 export const TASK_PRIORITY: Record<string, string> = { BAIXA: 'Baixa', MEDIA: 'Média', ALTA: 'Alta' };
 
@@ -76,4 +77,29 @@ export function ageFrom(birth?: string | null): number | null {
   let a = n.getFullYear() - b.getFullYear();
   if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--;
   return a >= 0 && a < 130 ? a : null;
+}
+
+/** Elegibilidade (decisão da CCP; Elegível/Não elegível só pela coordenação clínica). Vazio = não registrada. */
+export const ELIGIBILITY: Record<string, { label: string; tone: string }> = {
+  EM_AVALIACAO: { label: 'Em avaliação', tone: 'b-warn' },
+  ELEGIVEL: { label: 'Elegível', tone: 'b-ok' },
+  NAO_ELEGIVEL: { label: 'Não elegível', tone: 'b-neutral' },
+};
+/** Situação assistencial (onde/como o paciente está). Vazio = não informada. Óbito só pelo encerramento. */
+export const ASSISTANCE_STATUS: Record<string, { label: string; tone: string }> = {
+  EM_DOMICILIO: { label: 'Em domicílio', tone: 'b-ok' },
+  HOSPITALIZADO: { label: 'Hospitalizado', tone: 'b-crit' },
+  OBITO: { label: 'Óbito', tone: 'b-neutral' },
+};
+export const VISIT_KIND: Record<string, string> = { VISITA: 'Visita médica', AVALIACAO: 'Avaliação médica' };
+/** VENCIDA não é gravada: é uma visita PREVISTA com data passada. */
+export const VISIT_STATUS: Record<string, { label: string; tone: string }> = {
+  PREVISTA: { label: 'Prevista', tone: 'b-info' },
+  VENCIDA: { label: 'Vencida (confirmar)', tone: 'b-crit' },
+  REALIZADA: { label: 'Realizada', tone: 'b-ok' },
+  REAGENDADA: { label: 'Reagendada', tone: 'b-neutral' },
+  CANCELADA: { label: 'Cancelada', tone: 'b-missing' },
+};
+export function visitStatus(status: string, scheduledFor: string, today: string): string {
+  return status === 'PREVISTA' && scheduledFor < today ? 'VENCIDA' : status;
 }

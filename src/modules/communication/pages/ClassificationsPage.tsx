@@ -23,7 +23,7 @@ const CHILD_KINDS: Record<NodeKind, NodeKind[]> = {
   DETALHAMENTO: [], DESFECHO: [], SEM_TICKET: [],
 };
 const MODULES: Record<string, string> = {
-  palliative_care: 'Acompanhamento Assistencial', urine_collection: 'Exames e Coletas', hospital_removals: 'Gestão de Remoções', materials: 'Gestão de Materiais', equipment: 'Gestão de Equipamentos',
+  palliative_care: 'Cuidados Paliativos', urine_collection: 'Exames e Coletas', hospital_removals: 'Gestão de Remoções', materials: 'Gestão de Materiais', equipment: 'Gestão de Equipamentos',
 };
 const EXAMPLE_VARS: Record<string, string> = {
   solicitante: 'Maria (exemplo)', vinculo: 'filha', telefone: '(21) 90000-0000', paciente: 'Paciente Exemplo', canal: 'WhatsApp', data: '01/01/2027', hora: '10:00',

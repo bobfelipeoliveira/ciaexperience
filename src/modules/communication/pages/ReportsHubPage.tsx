@@ -25,7 +25,7 @@ export default function ReportsHubPage() {
     { show: hasCap('communication', 'connect.reports'), to: '/connect/acionamentos', title: 'Acionamentos', text: 'Indicadores individuais por tipo: realização, retorno e cumprimento da previsão.' },
     { show: hasCap('hospital_removals', 'removals.reports'), to: '/remocoes/painel', title: 'Remoções — SOLAR × OPS', text: 'Espera, aceite, chegada, previsões e desfechos por operadora, prestador, município, turno e tipo.' },
     { show: isAdmin || hasRole('urine_collection', ['coordenacao']), to: '/indicadores', title: 'Exames e Coletas', text: 'Indicadores das coletas de urina.' },
-    { show: hasCap('palliative_care', 'care.view'), to: '/care', title: 'Acompanhamento Assistencial', text: 'Painel do programa de acompanhamento.' },
+    { show: hasCap('palliative_care', 'care.view'), to: '/care', title: 'Cuidados Paliativos', text: 'Painel do programa de acompanhamento.' },
   ].filter((l) => l.show);
 
   return (

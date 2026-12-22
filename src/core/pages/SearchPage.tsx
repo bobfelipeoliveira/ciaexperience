@@ -23,7 +23,7 @@ export default function SearchPage() {
     const jobs: Promise<Hit[]>[] = [];
     if (hasCap('palliative_care', 'care.view')) {
       jobs.push(Promise.resolve(supabase.from('patients').select('id,full_name,health_plan,neighborhood').ilike('name_norm', `%${n}%`).is('archived_at', null).limit(20))
-        .then(({ data }) => (data ?? []).map((p) => ({ id: p.id, label: p.full_name, sub: [p.health_plan, p.neighborhood].filter(Boolean).join(' · '), to: `/care/pacientes/${p.id}`, module: 'Acompanhamento Assistencial' }))));
+        .then(({ data }) => (data ?? []).map((p) => ({ id: p.id, label: p.full_name, sub: [p.health_plan, p.neighborhood].filter(Boolean).join(' · '), to: `/care/pacientes/${p.id}`, module: 'Cuidados Paliativos' }))));
     }
     if (hasRole('urine_collection', ['tecnica', 'coordenacao'])) {
       jobs.push(Promise.resolve(supabase.from('urine_collection_requests').select('id,patient_name,scheduled_date,status').ilike('patient_name_norm', `%${n}%`).is('archived_at', null).limit(20))

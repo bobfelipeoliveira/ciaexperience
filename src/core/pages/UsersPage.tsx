@@ -116,7 +116,7 @@ export default function UsersPage() {
           );
         })}
       </div>
-      <AlertBox kind="info">Novos cadastros recebem automaticamente o perfil <b>Técnica</b> do primeiro módulo ao serem aprovados. Ajuste os perfis logo depois. Perfis do Acompanhamento Assistencial (cuidados paliativos) devem ser concedidos apenas com autorização da coordenação do Programa.</AlertBox>
+      <AlertBox kind="info">Novos cadastros recebem automaticamente o perfil <b>Técnica</b> do primeiro módulo ao serem aprovados. Ajuste os perfis logo depois. Perfis de Cuidados Paliativos devem ser concedidos apenas com autorização da coordenação do Programa.</AlertBox>
       {action && (
         <ConfirmDialog danger title={action.status === 'blocked' ? 'Bloquear acesso?' : 'Recusar cadastro?'} confirmLabel={action.status === 'blocked' ? 'Bloquear' : 'Recusar'} busy={busy}
           message={<><b>{action.u.full_name}</b> perderá o acesso imediatamente.</>} onCancel={() => setAction(null)} onConfirm={() => void setStatus(action.u, action.status, reason)}>
